@@ -49,8 +49,6 @@ export function MoneyInput({ value, onChange, label, placeholder = '0', autoFocu
     onChange(d === '' ? null : Number(d));
   };
 
-  const toMan = () => value && onChange(value * 10000);
-
   return (
     <label className="field">
       {label && <span className="field-label">{label}</span>}
@@ -65,7 +63,6 @@ export function MoneyInput({ value, onChange, label, placeholder = '0', autoFocu
           onChange={handle}
         />
         <span className="unit">원</span>
-        <button type="button" className="man-btn" onClick={toMan} title="입력한 숫자를 만원 단위로">만원</button>
       </div>
       <span className="hangul">{value ? hangul(value) : ' '}</span>
     </label>

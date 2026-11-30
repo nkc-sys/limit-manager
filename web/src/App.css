@@ -149,7 +149,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 
 .money-box {
   display: flex; align-items: center; gap: 8px; height: 52px;
-  border: 2px solid var(--navy-700); border-radius: 10px; padding: 0 6px 0 14px; background: #fff;
+  border: 2px solid var(--navy-700); border-radius: 10px; padding: 0 14px; background: #fff;
 }
 .money-box input {
   flex: 1; min-width: 0; border: 0; height: 100%; padding: 0; outline: none;
