@@ -10,6 +10,7 @@ export default function Members({ ctx }) {
   const [edit, setEdit] = useState(null);
   const [editTeam, setEditTeam] = useState(null);
   const [q, setQ] = useState('');
+  const [editProd, setEditProd] = useState(null);
 
   const list = members
     .filter((m) => !q || m.name.includes(q) || m.member_code.includes(q) || (ctx.teamName(m.team_id) || '').includes(q))
@@ -17,7 +18,7 @@ export default function Members({ ctx }) {
 
   return (
     <div className="page">
-      <Segmented options={['상담사', '팀']} value={tab} onChange={setTab} />
+      <Segmented options={['상담사', '팀', '상품']} value={tab} onChange={setTab} />
       {tab === '상담사' ? (
         <>
           <div className="toolbar">
@@ -41,6 +42,20 @@ export default function Members({ ctx }) {
             </article>
           ))}
         </>
+      ) : tab === '상품' ? (
+        <>
+          <div className="toolbar"><button className="btn primary" onClick={() => setEditProd({})}>+ 상품</button></div>
+          {!ctx.products.length && <Empty>등록된 상품이 없습니다. 신청하려면 상품이 하나 이상 필요합니다.</Empty>}
+          {ctx.products.map((p) => (
+            <article className="card compact clickable" key={p.id} onClick={() => setEditProd(p)}>
+              <div className="card-row">
+                <div><strong>[{p.loan_type}] {p.name}</strong>
+                  <div className="muted small">자서 가능 기간 {p.sign_window_days ? `${p.sign_window_days}일` : '-'}</div></div>
+                <span className={`chip ${p.active ? 'st-ok' : 'st-off'}`}>{p.active ? '사용' : '중지'}</span>
+              </div>
+            </article>
+          ))}
+        </>
       ) : (
         <>
           <div className="toolbar"><button className="btn primary" onClick={() => setEditTeam({})}>+ 팀</button></div>
@@ -59,6 +74,7 @@ export default function Members({ ctx }) {
       )}
       {edit && <MemberForm ctx={ctx} member={edit} onClose={() => setEdit(null)} />}
       {editTeam && <TeamForm ctx={ctx} team={editTeam} onClose={() => setEditTeam(null)} />}
+      {editProd && <ProductForm ctx={ctx} product={editProd} onClose={() => setEditProd(null)} />}
     </div>
   );
 }
@@ -146,6 +162,36 @@ function TeamForm({ ctx, team, onClose }) {
           </select>
         </Field>
       )}
+      <ErrorBox text={err} />
+    </Modal>
+  );
+}
+
+function ProductForm({ ctx, product, onClose }) {
+  const isNew = !product.id;
+  const [loanType, setLoanType] = useState(product.loan_type || '담보');
+  const [name, setName] = useState(product.name || '');
+  const [days, setDays] = useState(product.sign_window_days ?? '');
+  const [active, setActive] = useState(product.active ?? true);
+  const [err, setErr] = useState('');
+  const save = async () => {
+    setErr('');
+    if (!name.trim()) { setErr('상품명을 입력해 주세요.'); return false; }
+    const row = { loan_type: loanType, name: name.trim(), sign_window_days: days === '' ? null : Number(days), active };
+    const { error } = isNew
+      ? await supabase.from('products').insert(row)
+      : await supabase.from('products').update(row).eq('id', product.id);
+    if (error) { setErr(errText(error)); return false; }
+    ctx.reload();
+    return true;
+  };
+  return (
+    <Modal title={isNew ? '상품 추가' : product.name} onClose={onClose}
+           footer={<><button className="btn" onClick={onClose}>닫기</button><SaveButton onSave={save} onDone={onClose} /></>}>
+      <Field label="대출 종류"><Segmented options={['담보', '전세']} value={loanType} onChange={setLoanType} /></Field>
+      <Field label="상품명"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 국민은행 주담대" /></Field>
+      <Field label="자서 가능 기간(일)"><input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/[^\d]/g, ''))} /></Field>
+      <Field label="사용 여부"><Segmented options={[{ value: true, label: '사용' }, { value: false, label: '중지' }]} value={active} onChange={setActive} /></Field>
       <ErrorBox text={err} />
     </Modal>
   );

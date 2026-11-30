@@ -14,7 +14,7 @@ const TABS = [
   { key: 'mine', label: '내 신청', icon: '☰' },
   { key: 'approve', label: '승인', icon: '✓', admin: true },
   { key: 'pools', label: '한도풀', icon: '◎', admin: true },
-  { key: 'members', label: '상담사', icon: '☺', admin: true },
+  { key: 'members', label: '설정', icon: '⚙', admin: true },
 ];
 
 export default function App() {
