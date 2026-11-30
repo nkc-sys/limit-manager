@@ -18,7 +18,7 @@ export default function Members({ ctx }) {
 
   return (
     <div className="page">
-      <Segmented options={['상담사', '팀', '상품']} value={tab} onChange={setTab} />
+      <Segmented options={['상담사', '팀', '상품', '공휴일']} value={tab} onChange={setTab} />
       {tab === '상담사' ? (
         <>
           <div className="toolbar">
@@ -42,6 +42,8 @@ export default function Members({ ctx }) {
             </article>
           ))}
         </>
+      ) : tab === '공휴일' ? (
+        <Holidays ctx={ctx} />
       ) : tab === '상품' ? (
         <>
           <div className="toolbar"><button className="btn primary" onClick={() => setEditProd({})}>+ 상품</button></div>
@@ -50,7 +52,7 @@ export default function Members({ ctx }) {
             <article className="card compact clickable" key={p.id} onClick={() => setEditProd(p)}>
               <div className="card-row">
                 <div><strong>[{p.loan_type}] {p.name}</strong>
-                  <div className="muted small">자서 가능 기간 {p.sign_window_days ? `${p.sign_window_days}일` : '-'}</div></div>
+                  <div className="muted small">최장 {p.max_days ? `${p.max_days}일` : '제한 없음'} · 최소 {p.min_business_days ? `${p.min_business_days}영업일` : '제한 없음'}</div></div>
                 <span className={`chip ${p.active ? 'st-ok' : 'st-off'}`}>{p.active ? '사용' : '중지'}</span>
               </div>
             </article>
@@ -171,13 +173,15 @@ function ProductForm({ ctx, product, onClose }) {
   const isNew = !product.id;
   const [loanType, setLoanType] = useState(product.loan_type || '담보');
   const [name, setName] = useState(product.name || '');
-  const [days, setDays] = useState(product.sign_window_days ?? '');
+  const [days, setDays] = useState(product.max_days ?? '');
+  const [minBd, setMinBd] = useState(product.min_business_days ?? '');
   const [active, setActive] = useState(product.active ?? true);
   const [err, setErr] = useState('');
   const save = async () => {
     setErr('');
     if (!name.trim()) { setErr('상품명을 입력해 주세요.'); return false; }
-    const row = { loan_type: loanType, name: name.trim(), sign_window_days: days === '' ? null : Number(days), active };
+    const row = { loan_type: loanType, name: name.trim(), max_days: days === '' ? null : Number(days),
+                  min_business_days: minBd === '' ? null : Number(minBd), active };
     const { error } = isNew
       ? await supabase.from('products').insert(row)
       : await supabase.from('products').update(row).eq('id', product.id);
@@ -190,9 +194,61 @@ function ProductForm({ ctx, product, onClose }) {
            footer={<><button className="btn" onClick={onClose}>닫기</button><SaveButton onSave={save} onDone={onClose} /></>}>
       <Field label="대출 종류"><Segmented options={['담보', '전세']} value={loanType} onChange={setLoanType} /></Field>
       <Field label="상품명"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 국민은행 주담대" /></Field>
-      <Field label="자서 가능 기간(일)"><input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/[^\d]/g, ''))} /></Field>
+      <div className="grid2">
+        <Field label="최장 기간 (실행일 포함 일수)" hint="예: 50 → 실행일 포함 50일 전부터 자서">
+          <input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/[^\d]/g, ''))} />
+        </Field>
+        <Field label="최소 영업일" hint="예: 6 → 자서 다음날~실행일 영업일 6일 이상">
+          <input inputMode="numeric" value={minBd} onChange={(e) => setMinBd(e.target.value.replace(/[^\d]/g, ''))} />
+        </Field>
+      </div>
       <Field label="사용 여부"><Segmented options={[{ value: true, label: '사용' }, { value: false, label: '중지' }]} value={active} onChange={setActive} /></Field>
       <ErrorBox text={err} />
     </Modal>
+  );
+}
+
+function Holidays({ ctx }) {
+  const years = [...new Set(ctx.holidays.map((h) => h.day.slice(0, 4)))];
+  const [year, setYear] = useState(years.includes(String(new Date().getFullYear() + 1)) ? String(new Date().getFullYear() + 1) : years[0] || '');
+  const [day, setDay] = useState('');
+  const [name, setName] = useState('');
+  const [err, setErr] = useState('');
+  const list = ctx.holidays.filter((h) => h.day.startsWith(year));
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const add = async () => {
+    setErr('');
+    if (!day || !name.trim()) { setErr('날짜와 이름을 입력해 주세요.'); return false; }
+    const { error } = await supabase.from('holidays').upsert({ day, name: name.trim() });
+    if (error) { setErr(errText(error)); return false; }
+    setDay(''); setName(''); ctx.reload();
+    return true;
+  };
+  const del = async (d) => {
+    const { error } = await supabase.from('holidays').delete().eq('day', d);
+    if (error) setErr(errText(error)); else ctx.reload();
+  };
+  return (
+    <>
+      <div className="muted tiny">영업일 계산에서 빼는 날입니다. 토·일은 자동으로 빠지고, 임시공휴일이 생기면 여기에 추가하세요.</div>
+      {years.length > 1 && <Segmented options={years} value={year} onChange={setYear} />}
+      <section className="card form">
+        <div className="grid2">
+          <Field label="날짜"><input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></Field>
+          <Field label="이름"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 임시공휴일" /></Field>
+        </div>
+        <ErrorBox text={err} />
+        <SaveButton label="공휴일 추가" doneLabel="✓ 저장 완료" onSave={add} className="block" />
+      </section>
+      {list.map((h) => (
+        <article className="card compact" key={h.day}>
+          <div className="card-row">
+            <div><strong>{h.day}</strong> <span className="muted small">({WD[new Date(`${h.day}T00:00:00Z`).getUTCDay()]})</span>
+              <div className="muted small">{h.name}</div></div>
+            <button className="btn danger" onClick={() => del(h.day)}>삭제</button>
+          </div>
+        </article>
+      ))}
+    </>
   );
 }

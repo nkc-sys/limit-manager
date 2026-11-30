@@ -196,3 +196,5 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 /* 좁은 폰에서 금액이 잘리지 않게 */
 .card-row > div:first-child { min-width: 0; flex: 1; }
 .amount, .right { white-space: nowrap; }
+.window-box { background: var(--navy-100); color: var(--navy-900); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; display: flex; flex-direction: column; gap: 2px; }
+.window-box.bad { background: #FBE7E5; color: var(--danger); }

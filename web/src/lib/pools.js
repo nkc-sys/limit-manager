@@ -58,5 +58,38 @@ export function myPools(pools, me, groupMembers) {
 export function periodText(p) {
   const f = (s) => s.slice(5).replace('-', '.');
   const end = lastDay(p);
-  return `${p.start_date.slice(0, 4)}.${f(p.start_date)} ~ ${f(end)}${p.closed_at ? ' (조기종료)' : ''}`;
+  const endTxt = end.slice(0, 4) === p.start_date.slice(0, 4) ? f(end) : `${end.slice(0, 4)}.${f(end)}`;
+  return `${p.start_date.slice(0, 4)}.${f(p.start_date)} ~ ${endTxt}${p.closed_at ? ' (조기종료)' : ''}`;
+}
+
+// ---------- 자서 가능 기간 (DB 규칙과 같은 계산, 화면 안내용) ----------
+function addDays(s, n) {
+  const d = new Date(`${s}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+export function isBusinessDay(s, holidaySet) {
+  const dow = new Date(`${s}T00:00:00Z`).getUTCDay();
+  return dow !== 0 && dow !== 6 && !holidaySet.has(s);
+}
+// 영업일 N일을 남기는 가장 늦은 자서일 (자서일 다음날 ~ 실행일 포함)
+export function latestSignDate(exec, n, holidaySet) {
+  let d = exec;
+  let cnt = 0;
+  while (cnt < n) {
+    if (isBusinessDay(d, holidaySet)) cnt++;
+    d = addDays(d, -1);
+  }
+  return d;
+}
+// 실행일 포함 최장 N일 전
+export function earliestSignDate(exec, maxDays) {
+  return addDays(exec, -(maxDays - 1));
+}
+export function signWindow(exec, product, holidaySet) {
+  if (!exec || !product) return null;
+  return {
+    from: product.max_days ? earliestSignDate(exec, product.max_days) : null,
+    to: product.min_business_days ? latestSignDate(exec, product.min_business_days, holidaySet) : exec,
+  };
 }

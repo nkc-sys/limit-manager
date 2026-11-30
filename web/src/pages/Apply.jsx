@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { supabase, errText } from '../lib/supabase';
 import { short, won, hangul } from '../lib/money';
-import { myPools, usable, periodText, lastDay, today } from '../lib/pools';
+import { myPools, usable, periodText, lastDay, today, signWindow } from '../lib/pools';
 import { Field, MoneyInput, ErrorBox, Modal, Empty } from '../components/ui';
 
 export default function Apply({ ctx, go }) {
@@ -25,6 +25,11 @@ export default function Apply({ ctx, go }) {
   if (!list.length) return <div className="page"><Empty>지금 신청할 수 있는 한도가 없습니다.</Empty></div>;
 
   const avail = pool ? usable(pools, pool.id) : 0;
+  const product = products.find((p) => String(p.id) === String(productId));
+  const win = signWindow(execDate, product, ctx.holidaySet);
+  const signMin = win?.from && win.from > today() ? win.from : today();
+  const signMax = win?.to;
+  const signBad = signDate && win && (signDate < (win.from || '0000') || signDate > win.to);
   const over = amount && amount > avail;
 
   const submit = async () => {
@@ -32,7 +37,8 @@ export default function Apply({ ctx, go }) {
     if (!productId) return setErr('상품을 선택해 주세요.');
     if (!customer.trim()) return setErr('고객명을 입력해 주세요.');
     if (!amount) return setErr('신청 금액을 입력해 주세요.');
-    if (!signDate || !execDate) return setErr('자서 예정일과 실행 예정일을 입력해 주세요.');
+    if (!signDate || !execDate) return setErr('실행 예정일과 자서 예정일을 입력해 주세요.');
+    if (signBad) return setErr(`자서 예정일은 ${win.from || ''} ~ ${win.to} 사이여야 합니다.`);
     setBusy(true);
     const { data, error } = await supabase.rpc('apply_limit', {
       p_pool: poolId, p_product_id: Number(productId), p_customer_name: customer.trim(),
@@ -83,17 +89,29 @@ export default function Apply({ ctx, go }) {
         {over && <div className="warn">신청 가능 금액({won(avail)})을 넘습니다.</div>}
 
         <div className="grid2">
-          <Field label="자서 예정일">
-            <input type="date" value={signDate} min={today()} onChange={(e) => setSignDate(e.target.value)} />
-          </Field>
           <Field label="실행 예정일">
-            <input type="date" value={execDate} min={signDate || today()} max={pool ? lastDay(pool) : undefined}
+            <input type="date" value={execDate} min={today()} max={pool ? lastDay(pool) : undefined}
                    onChange={(e) => setExecDate(e.target.value)} />
           </Field>
+          <Field label="자서 예정일">
+            <input type="date" value={signDate} min={signMin} max={signMax}
+                   onChange={(e) => setSignDate(e.target.value)} />
+          </Field>
         </div>
+        {win && (
+          <div className={`window-box ${signBad ? 'bad' : ''}`}>
+            자서 가능 기간 <strong>{win.from || '제한 없음'} ~ {win.to}</strong>
+            <div className="tiny">
+              {product.max_days ? `실행일 포함 최장 ${product.max_days}일` : ''}
+              {product.max_days && product.min_business_days ? ' · ' : ''}
+              {product.min_business_days ? `실행일까지 최소 ${product.min_business_days}영업일` : ''}
+            </div>
+          </div>
+        )}
+        {!win && productId && !execDate && <div className="muted tiny">실행 예정일을 먼저 고르면 자서 가능 기간을 알려드립니다.</div>}
 
         <ErrorBox text={err} />
-        <button className="btn primary block" disabled={busy || over} onClick={submit}>
+        <button className="btn primary block" disabled={busy || over || signBad} onClick={submit}>
           {busy ? '신청 중…' : '신청하기'}
         </button>
         <div className="muted tiny center">신청하는 순간 한도가 잡히고, 센터장 승인을 기다립니다.</div>
