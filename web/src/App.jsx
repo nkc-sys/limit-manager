@@ -1,0 +1,153 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase, errText } from './lib/supabase';
+import Home from './pages/Home';
+import Apply from './pages/Apply';
+import { MyApps, Approvals } from './pages/Lists';
+import Pools from './pages/Pools';
+import Members from './pages/Members';
+import { Field, ErrorBox } from './components/ui';
+import './App.css';
+
+const TABS = [
+  { key: 'home', label: '홈', icon: '⌂' },
+  { key: 'apply', label: '신청', icon: '＋' },
+  { key: 'mine', label: '내 신청', icon: '☰' },
+  { key: 'approve', label: '승인', icon: '✓', admin: true },
+  { key: 'pools', label: '한도풀', icon: '◎', admin: true },
+  { key: 'members', label: '상담사', icon: '☺', admin: true },
+];
+
+export default function App() {
+  const [session, setSession] = useState(undefined);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+  if (session === undefined) return <div className="splash">불러오는 중…</div>;
+  if (!session) return <Login />;
+  return <Main session={session} />;
+}
+
+function Login() {
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setErr(''); setBusy(true);
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: pw });
+    setBusy(false);
+    if (error) setErr(error.message === 'Invalid login credentials' ? '이메일 또는 비밀번호가 맞지 않습니다.' : errText(error));
+  };
+  return (
+    <div className="login-wrap">
+      <form className="login card" onSubmit={submit}>
+        <div className="brand">한도관리</div>
+        <div className="muted small center">법인 대출한도 신청 · 승인</div>
+        <Field label="이메일"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></Field>
+        <Field label="비밀번호"><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></Field>
+        <ErrorBox text={err} />
+        <button className="btn primary block" disabled={busy}>{busy ? '로그인 중…' : '로그인'}</button>
+        <button type="button" className="btn kakao block" disabled title="준비 중">카카오로 로그인 (준비 중)</button>
+      </form>
+    </div>
+  );
+}
+
+function Main({ session }) {
+  const [tab, setTab] = useState('home');
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+
+  const load = useCallback(async () => {
+    const { data: me, error: e1 } = await supabase.rpc('link_my_member');
+    if (e1) { setErr(errText(e1)); return; }
+    if (!me || !me.id) { setData({ me: null }); return; }
+    const [teams, members, products, pools, groupMembers, apps] = await Promise.all([
+      supabase.from('teams').select('*').order('name'),
+      supabase.from('members').select('*').order('name'),
+      supabase.from('products').select('*').order('loan_type').order('name'),
+      supabase.from('pool_status').select('*').order('start_date'),
+      supabase.from('limit_group_members').select('*'),
+      supabase.from('applications').select('*').order('created_at', { ascending: false }).limit(2000),
+    ]);
+    const firstErr = [teams, members, products, pools, groupMembers, apps].find((r) => r.error);
+    if (firstErr) { setErr(errText(firstErr.error)); return; }
+    setErr('');
+    setData({
+      me, teams: teams.data, members: members.data, products: products.data,
+      pools: pools.data, groupMembers: groupMembers.data, apps: apps.data,
+    });
+  }, []);
+
+  useEffect(() => {
+    load();
+    const onFocus = () => load();
+    window.addEventListener('focus', onFocus);
+    const t = setInterval(load, 30000);
+    return () => { window.removeEventListener('focus', onFocus); clearInterval(t); };
+  }, [load]);
+
+  const logout = () => supabase.auth.signOut();
+
+  if (err) return <div className="splash"><ErrorBox text={err} /><button className="btn" onClick={load}>다시 시도</button></div>;
+  if (!data) return <div className="splash">불러오는 중…</div>;
+  if (!data.me) {
+    return (
+      <div className="splash">
+        <p><strong>{session.user.email}</strong></p>
+        <p className="muted">아직 상담사 명단에 등록되지 않은 계정입니다.<br />센터장에게 이 이메일로 등록을 요청해 주세요.</p>
+        <button className="btn" onClick={logout}>로그아웃</button>
+      </div>
+    );
+  }
+
+  const isAdmin = data.me.role === 'admin';
+  const tabs = TABS.filter((t) => !t.admin || isAdmin);
+  const ctx = {
+    ...data,
+    reload: load,
+    teamName: (id) => data.teams.find((t) => t.id === id)?.name,
+  };
+  const waiting = data.apps.filter((a) => a.status === '신청').length;
+
+  const pages = {
+    home: <Home ctx={ctx} go={setTab} />,
+    apply: <Apply ctx={ctx} go={setTab} />,
+    mine: <MyApps ctx={ctx} />,
+    approve: <Approvals ctx={ctx} />,
+    pools: <Pools ctx={ctx} />,
+    members: <Members ctx={ctx} />,
+  };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">한도관리</div>
+        <nav className="top-tabs">
+          {tabs.map((t) => (
+            <button key={t.key} className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>
+              {t.label}{t.key === 'approve' && waiting > 0 && <span className="badge">{waiting}</span>}
+            </button>
+          ))}
+        </nav>
+        <button className="link" onClick={logout}>{data.me.name} · 로그아웃</button>
+      </header>
+      <main>
+        <h1 className="page-title">{tabs.find((t) => t.key === tab)?.label}</h1>
+        {pages[tab]}
+      </main>
+      <nav className="bottom-tabs">
+        {tabs.map((t) => (
+          <button key={t.key} className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>
+            <span className="ic">{t.icon}</span>
+            <span>{t.label}</span>
+            {t.key === 'approve' && waiting > 0 && <span className="badge">{waiting}</span>}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}

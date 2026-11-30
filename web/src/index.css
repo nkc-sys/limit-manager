@@ -1,0 +1,25 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap');
+
+:root {
+  --navy-900: #0A1F44;
+  --navy-700: #1E3A6E;
+  --navy-500: #3A5A94;
+  --navy-100: #E6ECF5;
+  --gold: #C8A25A;
+  --bg: #F3F5F9;
+  --card: #FFFFFF;
+  --line: #DCE2EC;
+  --text: #13213A;
+  --muted: #50607A;
+  --danger: #C2413A;
+  --ok: #1F8A5B;
+  --radius: 16px;
+  font-family: 'Noto Sans KR', system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { min-height: 100vh; }
+button, input, select, textarea { font: inherit; color: inherit; }

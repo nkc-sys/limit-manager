@@ -1,0 +1,119 @@
+import { useMemo, useState } from 'react';
+import { supabase, errText } from '../lib/supabase';
+import { short, won, hangul } from '../lib/money';
+import { myPools, usable, periodText, lastDay, today } from '../lib/pools';
+import { Field, MoneyInput, ErrorBox, Modal, Empty } from '../components/ui';
+
+export default function Apply({ ctx, go }) {
+  const { me, pools, groupMembers, products } = ctx;
+  const list = myPools(pools, me, groupMembers);
+  const [poolId, setPoolId] = useState(list[0]?.id || '');
+  const pool = pools.find((p) => p.id === poolId);
+  const prodList = useMemo(
+    () => products.filter((p) => p.active && (!pool || pool.loan_type === '통합' || pool.loan_type === p.loan_type)),
+    [products, pool]
+  );
+  const [productId, setProductId] = useState('');
+  const [customer, setCustomer] = useState('');
+  const [amount, setAmount] = useState(null);
+  const [signDate, setSignDate] = useState('');
+  const [execDate, setExecDate] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+
+  if (!list.length) return <div className="page"><Empty>지금 신청할 수 있는 한도가 없습니다.</Empty></div>;
+
+  const avail = pool ? usable(pools, pool.id) : 0;
+  const over = amount && amount > avail;
+
+  const submit = async () => {
+    setErr('');
+    if (!productId) return setErr('상품을 선택해 주세요.');
+    if (!customer.trim()) return setErr('고객명을 입력해 주세요.');
+    if (!amount) return setErr('신청 금액을 입력해 주세요.');
+    if (!signDate || !execDate) return setErr('자서 예정일과 실행 예정일을 입력해 주세요.');
+    setBusy(true);
+    const { data, error } = await supabase.rpc('apply_limit', {
+      p_pool: poolId, p_product_id: Number(productId), p_customer_name: customer.trim(),
+      p_amount: amount, p_sign_date: signDate, p_exec_date: execDate,
+    });
+    setBusy(false);
+    if (error) return setErr(errText(error));
+    setDone(data);
+    setCustomer(''); setAmount(null);
+    ctx.reload();
+  };
+
+  return (
+    <div className="page">
+      {/* 폼 맨 위: 현재 신청 가능한 한도 현황 */}
+      <section className="hero slim">
+        <div className="hero-label">{pool?.name}</div>
+        <div className="hero-title">이 한도로 신청 가능한 금액</div>
+        <div className="hero-amount">{short(avail)}</div>
+        <div className="hero-sub">{won(avail)}</div>
+      </section>
+
+      <section className="card form">
+        <Field label="사용할 한도">
+          <select value={poolId} onChange={(e) => { setPoolId(e.target.value); setProductId(''); }}>
+            {list.map((p) => (
+              <option key={p.id} value={p.id}>
+                [{p.level}] {p.name} · 가능 {short(usable(pools, p.id))}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {pool && <div className="muted tiny">{periodText(pool)} · {pool.loan_type}</div>}
+
+        <div className="grid2">
+          <Field label="상품">
+            <select value={productId} onChange={(e) => setProductId(e.target.value)}>
+              <option value="">선택</option>
+              {prodList.map((p) => <option key={p.id} value={p.id}>[{p.loan_type}] {p.name}</option>)}
+            </select>
+          </Field>
+          <Field label="고객명" hint="가운데 글자는 ○로 가려 주세요 (예: 홍○동)">
+            <input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="홍○동" />
+          </Field>
+        </div>
+
+        <MoneyInput label="신청 금액" value={amount} onChange={setAmount} />
+        {over && <div className="warn">신청 가능 금액({won(avail)})을 넘습니다.</div>}
+
+        <div className="grid2">
+          <Field label="자서 예정일">
+            <input type="date" value={signDate} min={today()} onChange={(e) => setSignDate(e.target.value)} />
+          </Field>
+          <Field label="실행 예정일">
+            <input type="date" value={execDate} min={signDate || today()} max={pool ? lastDay(pool) : undefined}
+                   onChange={(e) => setExecDate(e.target.value)} />
+          </Field>
+        </div>
+
+        <ErrorBox text={err} />
+        <button className="btn primary block" disabled={busy || over} onClick={submit}>
+          {busy ? '신청 중…' : '신청하기'}
+        </button>
+        <div className="muted tiny center">신청하는 순간 한도가 잡히고, 센터장 승인을 기다립니다.</div>
+      </section>
+
+      {done && (
+        <Modal title="✓ 신청 완료" onClose={() => setDone(null)}
+               footer={<>
+                 <button className="btn" onClick={() => setDone(null)}>계속 신청</button>
+                 <button className="btn primary" onClick={() => go('mine')}>내 신청 보기</button>
+               </>}>
+          <p className="big-amount">{won(done.amount)}</p>
+          <p className="muted center">{hangul(done.amount)}</p>
+          <dl className="kv">
+            <dt>신청번호</dt><dd>{done.app_no}</dd>
+            <dt>고객명</dt><dd>{done.customer_name}</dd>
+            <dt>자서 / 실행</dt><dd>{done.sign_date} / {done.exec_date}</dd>
+          </dl>
+        </Modal>
+      )}
+    </div>
+  );
+}
