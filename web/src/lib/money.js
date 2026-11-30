@@ -28,8 +28,8 @@ export function hangul(n) {
       let c = chunk;
       for (let i = 0; i < 4 && c > 0; i++) {
         const d = c % 10;
-        // 천 자리는 '일천'으로, 십·백 자리의 1은 생략 (예: 일천만원, 백만원)
-        if (d > 0) s = (d === 1 && (i === 1 || i === 2) ? '' : DIGITS[d]) + SMALL[i] + s;
+        // 모든 자리의 1에 '일'을 붙임 (예: 일십만원, 일백만원, 일천만원)
+        if (d > 0) s = DIGITS[d] + SMALL[i] + s;
         c = Math.floor(c / 10);
       }
       out = s + BIG[bigIdx] + out;
