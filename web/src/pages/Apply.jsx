@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { supabase, errText } from '../lib/supabase';
-import { short, won, hangul } from '../lib/money';
+import { short, won, hangul, maskName } from '../lib/money';
 import { myPools, usable, periodText, lastDay, today, signWindow } from '../lib/pools';
 import { Field, MoneyInput, ErrorBox, Modal, Empty } from '../components/ui';
 import AddressInput, { addressTitle, addressDetail } from '../components/AddressInput';
@@ -45,7 +45,7 @@ export default function Apply({ ctx, go }) {
     if (signBad) return setErr(`자서 예정일은 ${win.from || ''} ~ ${win.to} 사이여야 합니다.`);
     setBusy(true);
     const { data, error } = await supabase.rpc('apply_limit', {
-      p_pool: poolId, p_product_id: Number(productId), p_customer_name: customer.trim(),
+      p_pool: poolId, p_product_id: Number(productId), p_customer_name: maskName(customer),
       p_amount: amount, p_sign_date: signDate, p_exec_date: execDate, p_address: address,
     });
     setBusy(false);
@@ -84,8 +84,8 @@ export default function Apply({ ctx, go }) {
               {prodList.map((p) => <option key={p.id} value={p.id}>[{p.loan_type}] {p.name}</option>)}
             </select>
           </Field>
-          <Field label="고객명" hint="가운데 글자는 ○로 가려 주세요 (예: 홍○동)">
-            <input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="홍○동" />
+          <Field label="고객명" hint={customer.trim() ? `저장될 이름: ${maskName(customer)}` : '이름을 그대로 입력하면 가운데 글자는 자동으로 가려서 저장합니다.'}>
+            <input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="고객 이름" autoComplete="off" />
           </Field>
         </div>
 

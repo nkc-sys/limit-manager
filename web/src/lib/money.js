@@ -61,3 +61,11 @@ export function short(n) {
 export function digitsOnly(str) {
   return String(str ?? '').replace(/[^\d]/g, '');
 }
+
+// 고객명 가림: 첫 글자와 마지막 글자만 남김 (DB와 같은 규칙)
+export function maskName(name) {
+  const s = Array.from(String(name ?? '').replace(/\s+/g, ''));
+  if (s.length <= 1) return s.join('');
+  if (s.length === 2) return `${s[0]}○`;
+  return s[0] + '○'.repeat(s.length - 2) + s[s.length - 1];
+}
