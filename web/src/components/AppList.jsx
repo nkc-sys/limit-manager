@@ -4,7 +4,7 @@ import { won, hangul } from '../lib/money';
 import { appAlert, signWindow, today, myPools, usable, lastDay } from '../lib/pools';
 import { short } from '../lib/money';
 import { Modal, StatusChip, ErrorBox, Empty, Field, Segmented } from './ui';
-import { addressTitle } from './AddressInput';
+import { addressTitle, addressDetail } from './AddressInput';
 
 // 신청 목록 + 상세 팝업(보고·일정변경·반납·이력)
 export default function AppList({ ctx, list, mode }) {
@@ -24,7 +24,7 @@ export default function AppList({ ctx, list, mode }) {
                   {mode === 'admin' && <>{a.team_name} · {a.member_name} · </>}
                   {a.loan_type} · 자서 {a.sign_date} · 실행 {a.exec_date}
                 </div>
-                {a.addr_bname && <div className="muted tiny">{addressTitle(a)}</div>}
+                {a.addr_bname && <div className="muted tiny">{addressTitle(a)} {addressDetail(a)}</div>}
                 {al && <div className={`alert-line ${al.level}`}>{al.text}</div>}
               </div>
               <div className="right">
@@ -92,7 +92,7 @@ function AppDetail({ ctx, app, onClose }) {
       <p className="muted center">{hangul(app.amount)}</p>
       <dl className="kv">
         <dt>상담사</dt><dd>{app.member_name} ({app.team_name || '팀 없음'})</dd>
-        <dt>물건지</dt><dd>{app.addr_bname ? addressTitle(app) : '-'}{app.addr_road && <div className="muted tiny">{app.addr_road}</div>}</dd>
+        <dt>물건지</dt><dd>{app.addr_bname ? `${addressTitle(app)} ${addressDetail(app)}` : '-'}{app.addr_road && <div className="muted tiny">{app.addr_road}</div>}</dd>
         <dt>한도</dt><dd>{pool ? `[${pool.level}] ${pool.name}` : app.pool_id}</dd>
         <dt>상품</dt><dd>{prod ? `[${prod.loan_type}] ${prod.name}` : app.loan_type}</dd>
         <dt>자서 예정일</dt><dd>{app.sign_date}</dd>

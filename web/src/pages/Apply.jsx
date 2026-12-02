@@ -3,7 +3,7 @@ import { supabase, errText } from '../lib/supabase';
 import { short, won, hangul } from '../lib/money';
 import { myPools, usable, periodText, lastDay, today, signWindow } from '../lib/pools';
 import { Field, MoneyInput, ErrorBox, Modal, Empty } from '../components/ui';
-import AddressInput, { addressTitle } from '../components/AddressInput';
+import AddressInput, { addressTitle, addressDetail } from '../components/AddressInput';
 
 export default function Apply({ ctx, go }) {
   const { me, pools, groupMembers, products } = ctx;
@@ -40,6 +40,7 @@ export default function Apply({ ctx, go }) {
     if (!customer.trim()) return setErr('고객명을 입력해 주세요.');
     if (!amount) return setErr('신청 금액을 입력해 주세요.');
     if (!address?.bcode) return setErr('물건지 주소를 검색해서 선택해 주세요.');
+    if (!address.detail?.trim()) return setErr('물건지 상세주소(동·호수)를 입력해 주세요.');
     if (!signDate || !execDate) return setErr('실행 예정일과 자서 예정일을 입력해 주세요.');
     if (signBad) return setErr(`자서 예정일은 ${win.from || ''} ~ ${win.to} 사이여야 합니다.`);
     setBusy(true);
@@ -133,7 +134,7 @@ export default function Apply({ ctx, go }) {
           <dl className="kv">
             <dt>신청번호</dt><dd>{done.app_no}</dd>
             <dt>고객명</dt><dd>{done.customer_name}</dd>
-            <dt>물건지</dt><dd>{addressTitle(done)}</dd>
+            <dt>물건지</dt><dd>{addressTitle(done)} {addressDetail(done)}</dd>
             <dt>자서 / 실행</dt><dd>{done.sign_date} / {done.exec_date}</dd>
           </dl>
         </Modal>

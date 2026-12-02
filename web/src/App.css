@@ -224,3 +224,4 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .segmented.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .segmented.scroll::-webkit-scrollbar { display: none; }
 .segmented.scroll button { flex: 0 0 auto; padding: 0 14px; }
+.addr-detail { margin-top: 2px; }

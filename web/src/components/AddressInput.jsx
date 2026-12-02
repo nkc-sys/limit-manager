@@ -40,6 +40,10 @@ export function normalizeAddress(d) {
   };
 }
 
+export function addressDetail(a) {
+  return (a?.detail ?? a?.addr_detail) || '';
+}
+
 export function addressTitle(a) {
   if (!a) return '';
   const area = [a.sido ?? a.addr_sido, a.sigungu ?? a.addr_sigungu, a.bname ?? a.addr_bname].filter(Boolean).join(' ');
@@ -61,10 +65,14 @@ export default function AddressInput({ value, onChange, label = '물건지 주�
       ) : (
         <button type="button" className="btn addr-btn" onClick={() => setOpen(true)}>🔍 주소 검색</button>
       )}
-      <span className="field-hint">단지명이나 도로명으로 검색하세요. 동·호수는 입력하지 않습니다.</span>
+      {value && (
+        <input className="addr-detail" value={value.detail || ''} placeholder="상세주소 (예: 101동 1203호)"
+               onChange={(e) => onChange({ ...value, detail: e.target.value })} />
+      )}
+      <span className="field-hint">단지명이나 도로명+건물번호로 검색한 뒤, 동·호수까지 입력하세요.</span>
       {open && (
         <PostcodeModal onClose={() => setOpen(false)}
-                       onPick={(d) => { onChange(normalizeAddress(d)); setOpen(false); }} />
+                       onPick={(d) => { onChange({ ...normalizeAddress(d), detail: value?.detail || '' }); setOpen(false); }} />
       )}
     </div>
   );
