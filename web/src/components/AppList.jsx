@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import DateInput from './DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { won, hangul } from '../lib/money';
 import { appAlert, signWindow, today, myPools, usable, lastDay, execDayProblem, prevNextBusinessDay } from '../lib/pools';
@@ -201,8 +202,8 @@ function Reschedule({ ctx, app, prod, onClose, onDone }) {
            </>}>
       <div className="muted small">한도는 그대로 유지한 채 날짜만 바꿉니다. 남은 변경 횟수: {ctx.me.role === 'admin' && app.member_id !== ctx.me.id ? '제한 없음(센터장)' : `${2 - app.reschedule_count}회`}</div>
       <div className="grid2">
-        <Field label="실행 예정일"><input type="date" value={exec} min={today()} onChange={(e) => setExec(e.target.value)} /></Field>
-        <Field label="자서 예정일"><input type="date" value={sign} min={today()} max={win?.to} onChange={(e) => setSign(e.target.value)} /></Field>
+        <Field label="실행 예정일"><DateInput value={exec} min={today()} holidays={ctx.holidays} onChange={setExec} title="실행 예정일" /></Field>
+        <Field label="자서 예정일"><DateInput value={sign} min={win?.from && win.from > today() ? win.from : today()} max={win?.to} holidays={ctx.holidays} onChange={setSign} title="자서 예정일" /></Field>
       </div>
       <ExecDayWarning problem={execBad} alt={execBad ? prevNextBusinessDay(exec, ctx.holidaySet) : null} onPick={setExec} />
       {win && !execBad && (

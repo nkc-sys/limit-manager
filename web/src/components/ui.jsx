@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { comma, digitsOnly, hangul } from '../lib/money';
 
 // 팝업: 폰에서도 전체 화면이 아닌 라운드 박스
@@ -8,7 +9,8 @@ export function Modal({ title, onClose, children, footer }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  return (
+  // 팝업은 body에 바로 붙여서 바깥 요소(라벨 등)의 영향을 받지 않게
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
@@ -18,7 +20,8 @@ export function Modal({ title, onClose, children, footer }) {
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

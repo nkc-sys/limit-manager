@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { Modal, Field, SaveButton, ErrorBox, Segmented, Empty } from '../components/ui';
 
@@ -124,7 +125,7 @@ function MemberForm({ ctx, member, onClose }) {
             {ctx.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </Field>
-        <Field label="입사일"><input type="date" value={f.join_date} onChange={set('join_date')} /></Field>
+        <Field label="입사일"><DateInput value={f.join_date} holidays={ctx.holidays} onChange={set('join_date')} title="입사일" /></Field>
       </div>
       <Field label="권한">
         <Segmented options={Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }))}
@@ -234,7 +235,7 @@ function Holidays({ ctx }) {
       {years.length > 1 && <Segmented options={years} value={year} onChange={setYear} />}
       <section className="card form">
         <div className="grid2">
-          <Field label="날짜"><input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></Field>
+          <Field label="날짜"><DateInput value={day} holidays={ctx.holidays} onChange={setDay} title="공휴일 날짜" /></Field>
           <Field label="이름"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 임시공휴일" /></Field>
         </div>
         <ErrorBox text={err} />

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { short, won, hangul, maskName } from '../lib/money';
 import { myPools, usable, periodText, lastDay, today, signWindow, execDayProblem, prevNextBusinessDay } from '../lib/pools';
@@ -98,12 +99,12 @@ export default function Apply({ ctx, go }) {
 
         <div className="grid2">
           <Field label="실행 예정일">
-            <input type="date" value={execDate} min={today()} max={pool ? lastDay(pool) : undefined}
-                   onChange={(e) => setExecDate(e.target.value)} />
+            <DateInput value={execDate} min={today()} max={pool ? lastDay(pool) : undefined}
+                       holidays={ctx.holidays} onChange={setExecDate} title="실행 예정일" />
           </Field>
           <Field label="자서 예정일">
-            <input type="date" value={signDate} min={signMin} max={signMax}
-                   onChange={(e) => setSignDate(e.target.value)} />
+            <DateInput value={signDate} min={signMin} max={signMax}
+                       holidays={ctx.holidays} onChange={setSignDate} title="자서 예정일" />
           </Field>
         </div>
         <ExecDayWarning problem={execBad} alt={execBad ? prevNextBusinessDay(execDate, ctx.holidaySet) : null} onPick={setExecDate} />

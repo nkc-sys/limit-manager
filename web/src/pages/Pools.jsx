@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { short, won } from '../lib/money';
 import { periodText, isOpen, today } from '../lib/pools';
@@ -123,8 +124,8 @@ function CreatePool({ ctx, parent, onClose }) {
       )}
       <MoneyInput label="배정 금액" value={amount} onChange={setAmount} />
       <div className="grid2">
-        <Field label="시작일"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
-        <Field label="종료일"><input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} /></Field>
+        <Field label="시작일"><DateInput value={start} min={parent?.start_date} max={parent?.end_date} holidays={ctx.holidays} onChange={setStart} title="시작일" /></Field>
+        <Field label="종료일"><DateInput value={end} min={start} max={parent?.end_date} holidays={ctx.holidays} onChange={setEnd} title="종료일" /></Field>
       </div>
       <Field label="배분 방식">
         <Segmented options={['선착순', '균등', '실적차등', '혼합']} value={allocation} onChange={setAllocation} />
@@ -208,7 +209,7 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
           <h4 className="sub-title">조기 종료</h4>
           <div className="muted tiny">은행 통보로 한도가 바뀌면 이 한도를 닫고 새 한도를 등록하세요. 종료일 전날까지 실행되는 건만 이 한도를 씁니다.</div>
           <div className="row-gap">
-            <input type="date" value={closeDate} onChange={(e) => setCloseDate(e.target.value)} />
+            <DateInput value={closeDate} min={pool.start_date} max={pool.end_date} holidays={ctx.holidays} onChange={setCloseDate} title="조기 종료일" />
             {!confirmClose
               ? <button className="btn danger" onClick={() => setConfirmClose(true)}>종료하기</button>
               : <SaveButton label="정말 종료" doneLabel="✓ 종료 완료" onSave={doClose} onDone={onClose} />}
