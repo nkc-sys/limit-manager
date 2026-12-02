@@ -26,7 +26,7 @@ export function dateLabel(s) {
   return `${s.replaceAll('-', '.')} (${WD[dow(s)]})`;
 }
 
-export default function DateInput({ value, onChange, min, max, holidays = [], placeholder = '날짜 선택', title = '날짜 선택' }) {
+export default function DateInput({ value, onChange, min, max, holidays = [], placeholder = '날짜 선택', title = '날짜 선택', openAt, highlight, note }) {
   const [open, setOpen] = useState(false);
   const hol = useMemo(() => Object.fromEntries(holidays.map((h) => [h.day, h.name])), [holidays]);
   const off = value && (dow(value) === 0 || dow(value) === 6 || hol[value]);
@@ -38,7 +38,7 @@ export default function DateInput({ value, onChange, min, max, holidays = [], pl
         <span className="date-ic">📅</span>
       </button>
       {open && (
-        <Calendar value={value} min={min} max={max} hol={hol} title={title}
+        <Calendar value={value} min={min} max={max} hol={hol} title={title} openAt={openAt} highlight={highlight} note={note}
                   onClose={() => setOpen(false)}
                   onPick={(d) => { onChange(d); setOpen(false); }} />
       )}
@@ -46,8 +46,8 @@ export default function DateInput({ value, onChange, min, max, holidays = [], pl
   );
 }
 
-function Calendar({ value, min, max, hol, title, onClose, onPick }) {
-  const base = value || (min && min > todayStr() ? min : todayStr());
+function Calendar({ value, min, max, hol, title, openAt, highlight, note, onClose, onPick }) {
+  const base = value || openAt || (min && min > todayStr() ? min : todayStr());
   const [y, setY] = useState(Number(base.slice(0, 4)));
   const [m, setM] = useState(Number(base.slice(5, 7)) - 1);
   const t = todayStr();
@@ -67,6 +67,7 @@ function Calendar({ value, min, max, hol, title, onClose, onPick }) {
 
   return (
     <Modal title={title} onClose={onClose}>
+      {note && <div className="cal-note">{note}</div>}
       <div className="cal-head">
         <button type="button" className="icon-btn" onClick={() => move(-1)} aria-label="이전 달">‹</button>
         <div className="cal-ym">
@@ -88,7 +89,7 @@ function Calendar({ value, min, max, hol, title, onClose, onPick }) {
           const disabled = (min && s < min) || (max && s > max);
           return (
             <button type="button" key={i} disabled={disabled}
-                    className={`cal-cell ${red ? 'red' : ''} ${s === value ? 'sel' : ''} ${s === t ? 'today' : ''}`}
+                    className={`cal-cell ${red ? 'red' : ''} ${s === value ? 'sel' : ''} ${s === t ? 'today' : ''} ${highlight && !disabled ? 'in' : ''}`}
                     onClick={() => onPick(s)}>
               <span className="cal-num">{d}</span>
               {hol[s] && <span className="cal-hol">{shortName(hol[s])}</span>}

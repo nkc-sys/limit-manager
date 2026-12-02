@@ -263,3 +263,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .cal-cell.sel .cal-hol { color: #FFD9D6; }
 .cal-cell:disabled { opacity: .28; cursor: default; }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--danger); }
+.cal-cell.in { background: var(--navy-100); }
+.cal-cell.in.sel { background: var(--navy-700); }
+.cal-note { background: var(--navy-100); color: var(--navy-900); border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 700; text-align: center; }

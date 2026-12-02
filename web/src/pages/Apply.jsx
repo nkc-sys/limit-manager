@@ -104,7 +104,9 @@ export default function Apply({ ctx, go }) {
           </Field>
           <Field label="자서 예정일">
             <DateInput value={signDate} min={signMin} max={signMax}
-                       holidays={ctx.holidays} onChange={setSignDate} title="자서 예정일" />
+                       holidays={ctx.holidays} onChange={setSignDate} title="자서 예정일"
+                       openAt={signMax} highlight={!!win}
+                       note={win ? `자서 가능 기간 ${win.from || '제한 없음'} ~ ${win.to}` : '실행 예정일을 먼저 고르면 자서 가능 기간이 표시됩니다.'} />
           </Field>
         </div>
         <ExecDayWarning problem={execBad} alt={execBad ? prevNextBusinessDay(execDate, ctx.holidaySet) : null} onPick={setExecDate} />
