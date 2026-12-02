@@ -204,10 +204,12 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
         </>
       )}
 
+      {!pool.closed_at && <Rebalance ctx={ctx} pool={pool} onDone={onClose} />}
+
       {!pool.closed_at && (
         <>
           <h4 className="sub-title">조기 종료</h4>
-          <div className="muted tiny">은행 통보로 한도가 바뀌면 이 한도를 닫고 새 한도를 등록하세요. 종료일 전날까지 실행되는 건만 이 한도를 씁니다.</div>
+          <div className="muted tiny">은행 통보로 한도가 바뀌면 이 한도를 닫고 새 한도를 등록하세요. 종료일 전날까지 자서하는 건만 이 한도를 씁니다. 금액만 바뀌면 위의 한도 조정을 쓰세요.</div>
           <div className="row-gap">
             <DateInput value={closeDate} min={pool.start_date} max={pool.end_date} holidays={ctx.holidays} onChange={setCloseDate} title="조기 종료일" />
             {!confirmClose
@@ -218,5 +220,86 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
       )}
       <ErrorBox text={err} />
     </Modal>
+  );
+}
+
+// 한도 조정: 금액을 바꾸면 넘치는 건을 다음 기간으로 이월 (미리보기 → 확정)
+function Rebalance({ ctx, pool, onDone }) {
+  const [amount, setAmount] = useState(null);
+  const [reason, setReason] = useState('');
+  const [plan, setPlan] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+
+  const run = async (dry) => {
+    setErr(''); setBusy(true);
+    const { data, error } = await supabase.rpc('rebalance_pool', {
+      p_pool: pool.id, p_new_amount: amount, p_dry_run: dry, p_reason: reason || null,
+    });
+    setBusy(false);
+    if (error) { setErr(errText(error)); return; }
+    if (dry) setPlan(data); else { setDone(data); setPlan(null); ctx.reload(); }
+  };
+
+  const flat = (r, out = []) => { if (!r) return out; out.push(r); (r.cascades || []).forEach((c) => flat(c, out)); return out; };
+  const steps = flat(plan);
+  const totalCarried = steps.reduce((n, r) => n + (r.carried?.length || 0), 0);
+  const unresolved = steps.flatMap((r) => r.unresolved || []);
+
+  return (
+    <>
+      <h4 className="sub-title">한도 조정</h4>
+      <div className="muted tiny">
+        은행 통보로 한도가 바뀌면 새 금액을 넣고 시뮬레이션하세요. 넘치는 건은 실행일이 빠른 건부터 남기고, 나머지는 다음 기간의 첫 영업일로 이월합니다.
+        이월하면 자서 기준을 못 맞추는 건은 남기고, 대신 실행일 여유가 큰 건을 비슷한 금액으로 골라 이월해요.
+      </div>
+      <MoneyInput label={`새 한도 금액 (현재 ${won(pool.amount)})`} value={amount}
+                  onChange={(v) => { setAmount(v); setPlan(null); }} />
+      <Field label="사유"><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="예: 국민은행 통보 12/9" /></Field>
+      <ErrorBox text={err} />
+      <button className="btn block" disabled={busy || amount === null} onClick={() => run(true)}>
+        {busy && !plan ? '계산 중…' : '시뮬레이션'}
+      </button>
+
+      {plan && (
+        <div className="plan">
+          <div className={`window-box ${unresolved.length ? 'bad' : ''}`}>
+            <span>
+              <strong>{won(plan.old_amount)} → {won(plan.new_amount)}</strong><br />
+              이미 자서 {short(plan.fixed)} · 남김 {plan.kept.length}건 {short(plan.kept_sum)} · 이월 {totalCarried}건
+              {plan.cascades.length > 0 && ' (다음 기간 연쇄 이월 포함)'}
+              {unresolved.length > 0 && <><br />해소 못 한 건 {unresolved.length}건 — 직접 조정이 필요합니다.</>}
+            </span>
+          </div>
+          {steps.map((r) => (
+            <div key={r.pool} className="plan-step">
+              <div className="plan-title">[{r.pool_name}] {r.carried.length ? `${r.carried.length}건 이월` : '이월 없음'}{r.over > 0 ? ` · ${short(r.over)} 초과 남음` : ''}</div>
+              {r.carried.map((c) => (
+                <div key={c.id} className="plan-row">
+                  <span>{c.app_no} · {c.member}</span>
+                  <span>{short(c.amount)}</span>
+                  <span className="muted tiny">자서 {c.sign.slice(5)} → <strong>{c.to_sign.slice(5)}</strong> · {c.to_pool_name} · 실행 {c.exec.slice(5)}</span>
+                </div>
+              ))}
+              {r.swaps.map((w) => (
+                <div key={w.stay.id} className="plan-row swap">
+                  <span>교체: {w.stay.app_no} · {w.stay.member} {short(w.stay.amount)} 남김</span>
+                  <span className="muted tiny">({w.why}) 대신 {w.instead.map((x) => `${x.app_no} ${short(x.amount)}`).join(', ')} 이월</span>
+                </div>
+              ))}
+              {r.unresolved.map((u) => (
+                <div key={u.id} className="plan-row bad">
+                  <span>해소 불가: {u.app_no} · {u.member} {short(u.amount)}</span>
+                  <span className="muted tiny">{u.why}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+          <SaveButton label="이대로 확정" doneLabel="✓ 조정 완료" onSave={async () => { await run(false); return true; }} className="block" />
+        </div>
+      )}
+      {done && <div className="ok-box">✓ 조정 완료 · 이월 {flat(done).reduce((n, r) => n + r.carried.length, 0)}건. 상담사 화면에 이월 안내가 표시됩니다.</div>}
+    </>
   );
 }

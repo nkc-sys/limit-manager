@@ -270,3 +270,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .limit-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .limit-list li.cur { border-color: var(--navy-700); background: var(--navy-100); }
 .limit-list .chip { margin-left: 6px; }
+.plan { display: flex; flex-direction: column; gap: 10px; }
+.plan-step { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.plan-title { font-weight: 700; color: var(--navy-900); font-size: 14px; }
+.plan-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: 13px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.plan-row .tiny { flex-basis: 100%; }
+.plan-row.swap { color: #9A6B12; }
+.plan-row.bad { color: var(--danger); }

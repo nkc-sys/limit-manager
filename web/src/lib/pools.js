@@ -111,6 +111,9 @@ export function appAlert(a, holidaySet, limits) {
       return { level: 'bad', text: `자서일 기준 1건 한도(${short(c.max_amount)}) 초과 — 일정을 앞당기거나 반납 후 다시 신청` };
     }
   }
+  if (a.carried_at && ['확정', '확인필요'].includes(a.status) && (Date.now() - new Date(a.carried_at)) < 3 * 864e5) {
+    return { level: 'warn', text: `한도 조정으로 자서일이 ${a.sign_date}로 이월되었습니다 — 고객 일정 확인` };
+  }
   if (a.status === '확인필요') return { level: 'bad', text: '자서 미보고 — 오늘 12시까지 보고하지 않으면 자동 반납' };
   if (a.status === '확정' && a.sign_date === t) return { level: 'warn', text: '오늘 자서 예정 — 밤 12시까지 보고' };
   if (a.status === '확정' && a.sign_date < t) return { level: 'bad', text: '자서 예정일 지남' };
