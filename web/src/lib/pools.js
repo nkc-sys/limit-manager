@@ -1,3 +1,4 @@
+import { short } from './money';
 // 한도풀 계산 도우미 (표시용 — 실제 판정은 DB 함수가 합니다)
 
 export function today() {
@@ -101,8 +102,15 @@ export function nextBusinessDay(s, holidaySet) {
   return d;
 }
 // 화면 표시용 상태 보조 정보
-export function appAlert(a, holidaySet) {
+export function appAlert(a, holidaySet, limits) {
   const t = today();
+  // 1건 제한 금액은 자서일 기준 — 규제 전에 등록했어도 자서일이 시행일 이후면 초과
+  if (limits && ['확정', '확인필요'].includes(a.status)) {
+    const c = productCap(limits, a.product_id, a.sign_date);
+    if (c?.max_amount && Number(a.amount) > c.max_amount) {
+      return { level: 'bad', text: `자서일 기준 1건 한도(${short(c.max_amount)}) 초과 — 일정을 앞당기거나 반납 후 다시 신청` };
+    }
+  }
   if (a.status === '확인필요') return { level: 'bad', text: '자서 미보고 — 오늘 12시까지 보고하지 않으면 자동 반납' };
   if (a.status === '확정' && a.sign_date === t) return { level: 'warn', text: '오늘 자서 예정 — 밤 12시까지 보고' };
   if (a.status === '확정' && a.sign_date < t) return { level: 'bad', text: '자서 예정일 지남' };

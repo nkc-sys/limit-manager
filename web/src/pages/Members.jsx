@@ -283,7 +283,7 @@ function ProductLimits({ ctx, product }) {
   return (
     <>
       <h4 className="sub-title">1건 신청 제한 금액</h4>
-      <div className="muted tiny">신청하는 날짜 기준으로 적용됩니다. 새 제한을 등록하면 이전 제한은 그 전날로 끝나요. 금액을 비우면 그날부터 제한 없음입니다.</div>
+      <div className="muted tiny">자서 예정일 기준으로 적용됩니다. 새 제한을 등록하면 이전 제한은 그 전날로 끝나요. 금액을 비우면 그날부터 제한 없음입니다.</div>
       {rows.length === 0 && <div className="muted small">등록된 제한이 없습니다.</div>}
       <ul className="limit-list">
         {rows.map((l) => (

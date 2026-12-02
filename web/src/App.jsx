@@ -119,7 +119,7 @@ function Main({ session }) {
     teamName: (id) => data.teams.find((t) => t.id === id)?.name,
   };
   const hs = new Set(data.holidays.map((h) => h.day));
-  const waiting = data.apps.filter((a) => appAlert(a, hs)?.level === 'bad').length;
+  const waiting = data.apps.filter((a) => appAlert(a, hs, data.productLimits)?.level === 'bad').length;
 
   const pages = {
     home: <Home ctx={ctx} go={setTab} />,

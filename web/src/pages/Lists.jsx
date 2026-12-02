@@ -15,7 +15,7 @@ export function MyApps({ ctx }) {
   const [tab, setTab] = useState('진행중');
   const list = ctx.apps
     .filter((a) => a.member_id === ctx.me.id && MY_GROUPS[tab].includes(a.status))
-    .sort((a, b) => (appAlert(b, ctx.holidaySet) ? 1 : 0) - (appAlert(a, ctx.holidaySet) ? 1 : 0) || a.sign_date.localeCompare(b.sign_date));
+    .sort((a, b) => (appAlert(b, ctx.holidaySet, ctx.productLimits) ? 1 : 0) - (appAlert(a, ctx.holidaySet, ctx.productLimits) ? 1 : 0) || a.sign_date.localeCompare(b.sign_date));
   return (
     <div className="page">
       <Segmented options={Object.keys(MY_GROUPS)} value={tab} onChange={setTab} />
@@ -29,9 +29,9 @@ export function Board({ ctx }) {
   const [tab, setTab] = useState('확인필요');
   const [team, setTeam] = useState('');
   const t = today();
-  const isExecLate = (a) => a.status === '자서완료' && appAlert(a, ctx.holidaySet)?.text === '실행 미보고';
+  const isExecLate = (a) => a.status === '자서완료' && appAlert(a, ctx.holidaySet, ctx.productLimits)?.text === '실행 미보고';
   const filters = {
-    확인필요: (a) => a.status === '확인필요',
+    확인필요: (a) => a.status === '확인필요' || appAlert(a, ctx.holidaySet, ctx.productLimits)?.text?.includes('1건 한도'),
     '오늘 자서': (a) => a.status === '확정' && a.sign_date === t,
     '실행 미보고': isExecLate,
     진행중: (a) => ['확정', '확인필요', '자서완료'].includes(a.status),
