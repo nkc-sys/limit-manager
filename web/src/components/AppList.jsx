@@ -174,10 +174,11 @@ function Reschedule({ ctx, app, prod, onClose, onDone }) {
   const capRow = productCap(ctx.productLimits, app.product_id, sign);
   const overCap = capRow?.max_amount && Number(app.amount) > capRow.max_amount;
   const cur = ctx.pools.find((p) => p.id === app.pool_id);
-  const inCur = cur && exec >= cur.start_date && exec <= lastDay(cur);
+  // 한도 차감은 자서일 기준: 자서일이 지금 한도 기간을 벗어나면 옮겨 갈 한도를 고름
+  const inCur = cur && sign >= cur.start_date && sign <= lastDay(cur);
   // 실행일이 지금 한도 기간을 벗어나면 옮겨 갈 한도를 고름
   const candidates = inCur ? [] : myPools(ctx.pools, owner, ctx.groupMembers)
-    .filter((p) => exec >= p.start_date && exec <= lastDay(p) && (p.loan_type === '통합' || p.loan_type === app.loan_type));
+    .filter((p) => sign >= p.start_date && sign <= lastDay(p) && (p.loan_type === '통합' || p.loan_type === app.loan_type));
   const [newPool, setNewPool] = useState('');
   const reason = pick === '기타' ? text.trim() : (text.trim() ? `${pick} · ${text.trim()}` : pick);
 
@@ -186,7 +187,7 @@ function Reschedule({ ctx, app, prod, onClose, onDone }) {
     if (execBad) return setErr(`실행 예정일은 영업일이어야 합니다 (${execBad}).`);
     if (overCap) return setErr(`자서일(${sign}) 기준 1건 최대 ${won(capRow.max_amount)}까지만 가능합니다. 자서일을 앞당겨 주세요.`);
     if (signBad) return setErr(`자서 예정일은 ${win.from || ''} ~ ${win.to} 사이여야 합니다. 실행일을 늦추면 범위가 넓어집니다.`);
-    if (!inCur && !newPool) return setErr('실행일이 지금 한도 기간을 벗어납니다. 옮겨 갈 한도를 선택해 주세요.');
+    if (!inCur && !newPool) return setErr('자서일이 지금 한도 기간을 벗어납니다. 옮겨 갈 한도를 선택해 주세요.');
     if (!reason) return setErr('사유를 입력해 주세요.');
     setBusy(true);
     const { error } = await supabase.rpc('reschedule_application', {
@@ -217,7 +218,7 @@ function Reschedule({ ctx, app, prod, onClose, onDone }) {
       )}
       {overCap && <div className="warn">자서일({sign}) 기준 1건 한도 {won(capRow.max_amount)}를 넘습니다. 시행일 전으로 자서를 잡아 주세요.</div>}
       {!inCur && (
-        <Field label="옮겨 갈 한도" hint={`실행일이 [${cur?.name || app.pool_id}] 기간을 벗어납니다.`}>
+        <Field label="옮겨 갈 한도" hint={`자서일이 [${cur?.name || app.pool_id}] 기간을 벗어납니다. 한도는 자서일 기준으로 차감돼요.`}>
           <select value={newPool} onChange={(e) => setNewPool(e.target.value)}>
             <option value="">선택</option>
             {candidates.map((p) => <option key={p.id} value={p.id}>[{p.level}] {p.name} · 가능 {short(usable(ctx.pools, p.id))}</option>)}

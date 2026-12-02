@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { short, won, hangul, maskName } from '../lib/money';
@@ -30,8 +30,22 @@ export default function Apply({ ctx, go }) {
   const avail = pool ? usable(pools, pool.id) : 0;
   const product = products.find((p) => String(p.id) === String(productId));
   const win = signWindow(execDate, product, ctx.holidaySet);
-  const signMin = win?.from && win.from > today() ? win.from : today();
-  const signMax = win?.to;
+  // 자서 예정일: 상품 기간 규칙 + 한도풀 기간(차감은 자서일 기준) 둘 다 만족
+  const maxOf = (...a) => a.filter(Boolean).sort().pop();
+  const minOf = (...a) => a.filter(Boolean).sort()[0];
+  const signMin = maxOf(today(), win?.from);
+  const signMax = minOf(win?.to);
+  const covers = (p, d) => d >= p.start_date && d <= lastDay(p);
+  const signOutPool = signDate && pool && !covers(pool, signDate);
+  // 자서일을 고르면 그 날짜가 속한 한도로 자동 선택 (같은 단계 우선)
+  useEffect(() => {
+    if (!signDate || (pool && covers(pool, signDate))) return;
+    const cand = list.filter((p) => covers(p, signDate) && (!product || p.loan_type === '통합' || p.loan_type === product.loan_type));
+    // 같은 단계 우선, 그다음 기간이 짧은(주간 등) 한도 우선
+    const span = (p) => new Date(lastDay(p)) - new Date(p.start_date);
+    cand.sort((a, b) => (a.level === pool?.level ? 0 : 1) - (b.level === pool?.level ? 0 : 1) || span(a) - span(b));
+    if (cand[0]) setPoolId(cand[0].id);
+  }, [signDate]); // eslint-disable-line react-hooks/exhaustive-deps
   const signBad = signDate && win && (signDate < (win.from || '0000') || signDate > win.to);
   // 1건 제한 금액은 자서 예정일 기준 (자서일을 고르기 전엔 오늘 기준으로 안내)
   const capDay = signDate || today();
@@ -51,6 +65,7 @@ export default function Apply({ ctx, go }) {
     if (!address.detail?.trim()) return setErr('물건지 상세주소(동·호수)를 입력해 주세요.');
     if (!signDate || !execDate) return setErr('실행 예정일과 자서 예정일을 입력해 주세요.');
     if (execBad) return setErr(`실행 예정일은 영업일이어야 합니다 (${execBad}).`);
+    if (signOutPool) return setErr(`한도는 자서일 기준으로 차감됩니다. 자서 예정일이 [${pool.name}] 기간(${pool.start_date} ~ ${lastDay(pool)}) 안이어야 합니다.`);
     if (signBad) return setErr(`자서 예정일은 ${win.from || ''} ~ ${win.to} 사이여야 합니다.`);
     setBusy(true);
     const { data, error } = await supabase.rpc('apply_limit', {
@@ -76,7 +91,7 @@ export default function Apply({ ctx, go }) {
 
       <section className="card form">
         <Field label="사용할 한도">
-          <select value={poolId} onChange={(e) => { setPoolId(e.target.value); setProductId(''); }}>
+          <select value={poolId} onChange={(e) => { setPoolId(e.target.value); }}>
             {list.map((p) => (
               <option key={p.id} value={p.id}>
                 [{p.level}] {p.name} · 가능 {short(usable(pools, p.id))}
@@ -102,6 +117,7 @@ export default function Apply({ ctx, go }) {
 
         <MoneyInput label="신청 금액" value={amount} onChange={setAmount} />
         {over && <div className="warn">신청 가능 금액({won(avail)})을 넘습니다.</div>}
+        {signOutPool && <div className="warn">자서 예정일이 이 한도 기간({pool.start_date} ~ {lastDay(pool)}) 밖입니다. 한도는 자서일 기준으로 차감돼요.</div>}
         {overCap && <div className="warn">자서일({capDay}) 기준 1건 최대 {won(cap.max_amount)}까지 신청할 수 있습니다.</div>}
         {product && (cap?.max_amount || capNext) && (
           <div className="muted tiny">
@@ -113,14 +129,14 @@ export default function Apply({ ctx, go }) {
 
         <div className="grid2">
           <Field label="실행 예정일">
-            <DateInput value={execDate} min={today()} max={pool ? lastDay(pool) : undefined}
+            <DateInput value={execDate} min={today()}
                        holidays={ctx.holidays} onChange={setExecDate} title="실행 예정일" />
           </Field>
           <Field label="자서 예정일">
             <DateInput value={signDate} min={signMin} max={signMax}
                        holidays={ctx.holidays} onChange={setSignDate} title="자서 예정일"
                        openAt={signMax} highlight={!!win}
-                       note={win ? `자서 가능 기간 ${win.from || '제한 없음'} ~ ${win.to}` : '실행 예정일을 먼저 고르면 자서 가능 기간이 표시됩니다.'} />
+                       note={win ? `자서 가능 기간 ${win.from || '제한 없음'} ~ ${win.to} · 고른 자서일이 속한 기간의 한도에서 차감됩니다` : '실행 예정일을 먼저 고르면 자서 가능 기간이 표시됩니다.'} />
           </Field>
         </div>
         <ExecDayWarning problem={execBad} alt={execBad ? prevNextBusinessDay(execDate, ctx.holidaySet) : null} onPick={setExecDate} />
@@ -137,7 +153,7 @@ export default function Apply({ ctx, go }) {
         {!win && productId && !execDate && <div className="muted tiny">실행 예정일을 먼저 고르면 자서 가능 기간을 알려드립니다.</div>}
 
         <ErrorBox text={err} />
-        <button className="btn primary block" disabled={busy || over || overCap || signBad || !!execBad} onClick={submit}>
+        <button className="btn primary block" disabled={busy || over || overCap || signBad || signOutPool || !!execBad} onClick={submit}>
           {busy ? '신청 중…' : '신청하기'}
         </button>
         <div className="muted tiny center">신청하는 순간 한도가 확정됩니다. 자서 예정일 당일 밤 12시까지 자서 완료를 보고해 주세요.</div>
