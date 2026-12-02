@@ -4,10 +4,12 @@ import { Modal } from './ui';
 // 물건지 주소: 카카오(다음) 우편번호 검색으로만 입력 → 법정동 코드까지 정규화해서 저장
 // 실적 가중치는 법정동 코드(10자리)로 국토부 실거래 자료와 연결합니다.
 
-const SCRIPT = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+// 카카오 공식 경로 (t1.daumcdn.net은 2026년 말 종료 예정)
+const SCRIPT = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+const Postcode = () => window.kakao?.Postcode || window.daum?.Postcode;
 let loading = null;
 function loadPostcode() {
-  if (window.daum?.Postcode) return Promise.resolve();
+  if (Postcode()) return Promise.resolve();
   if (!loading) {
     loading = new Promise((resolve, reject) => {
       const s = document.createElement('script');
@@ -70,13 +72,17 @@ export default function AddressInput({ value, onChange, label = '물건지 주�
 
 function PostcodeModal({ onClose, onPick }) {
   const box = useRef(null);
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
   const [err, setErr] = useState('');
+  // 한 번만 띄움: 화면이 다시 그려져도(키보드·자동 새로고침) 검색 창이 초기화되지 않게
   useEffect(() => {
     let alive = true;
     loadPostcode().then(() => {
-      if (!alive || !box.current) return;
-      new window.daum.Postcode({
-        oncomplete: onPick,
+      if (!alive || !box.current || box.current.childElementCount) return;
+      const P = Postcode();
+      new P({
+        oncomplete: (d) => pickRef.current(d),
         width: '100%',
         height: '100%',
         animation: false,
@@ -85,7 +91,7 @@ function PostcodeModal({ onClose, onPick }) {
       }).embed(box.current, { autoClose: false });
     }).catch((e) => setErr(e.message));
     return () => { alive = false; };
-  }, [onPick]);
+  }, []);
   return (
     <Modal title="물건지 주소 검색" onClose={onClose}>
       {err ? <div className="error-box">{err}</div> : <div ref={box} className="postcode-box" />}

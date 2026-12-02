@@ -206,7 +206,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
   border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 10px 56px 10px 12px; cursor: pointer;
 }
 .addr-change { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--navy-700); font-weight: 700; }
-.postcode-box { height: 60vh; max-height: 520px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.postcode-box { height: 60vh; height: 60dvh; max-height: 520px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
 
 /* 알림 표시 */
 .alert-line { font-size: 12px; font-weight: 700; margin-top: 2px; }
