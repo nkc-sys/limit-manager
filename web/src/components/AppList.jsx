@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase, errText } from '../lib/supabase';
 import { won, hangul } from '../lib/money';
-import { appAlert, signWindow, today, myPools, usable, lastDay } from '../lib/pools';
+import { appAlert, signWindow, today, myPools, usable, lastDay, execDayProblem, prevNextBusinessDay } from '../lib/pools';
 import { short } from '../lib/money';
-import { Modal, StatusChip, ErrorBox, Empty, Field, Segmented } from './ui';
+import { Modal, StatusChip, ErrorBox, Empty, Field, Segmented, ExecDayWarning } from './ui';
 import { addressTitle, addressDetail } from './AddressInput';
 
 // 신청 목록 + 상세 팝업(보고·일정변경·반납·이력)
@@ -169,6 +169,7 @@ function Reschedule({ ctx, app, prod, onClose, onDone }) {
   const owner = ctx.members.find((m) => m.id === app.member_id) || ctx.me;
   const win = signWindow(exec, prod, ctx.holidaySet);
   const signBad = win && (sign < (win.from || '0000') || sign > win.to);
+  const execBad = execDayProblem(exec, ctx.holidays);
   const cur = ctx.pools.find((p) => p.id === app.pool_id);
   const inCur = cur && exec >= cur.start_date && exec <= lastDay(cur);
   // 실행일이 지금 한도 기간을 벗어나면 옮겨 갈 한도를 고름
@@ -179,6 +180,7 @@ function Reschedule({ ctx, app, prod, onClose, onDone }) {
 
   const save = async () => {
     setErr('');
+    if (execBad) return setErr(`실행 예정일은 영업일이어야 합니다 (${execBad}).`);
     if (signBad) return setErr(`자서 예정일은 ${win.from || ''} ~ ${win.to} 사이여야 합니다. 실행일을 늦추면 범위가 넓어집니다.`);
     if (!inCur && !newPool) return setErr('실행일이 지금 한도 기간을 벗어납니다. 옮겨 갈 한도를 선택해 주세요.');
     if (!reason) return setErr('사유를 입력해 주세요.');
@@ -195,14 +197,15 @@ function Reschedule({ ctx, app, prod, onClose, onDone }) {
     <Modal title="일정 변경" onClose={onClose}
            footer={<>
              <button className="btn" onClick={onClose}>닫기</button>
-             <button className="btn primary" disabled={busy || signBad} onClick={save}>{busy ? '처리 중…' : '변경하기'}</button>
+             <button className="btn primary" disabled={busy || signBad || !!execBad} onClick={save}>{busy ? '처리 중…' : '변경하기'}</button>
            </>}>
       <div className="muted small">한도는 그대로 유지한 채 날짜만 바꿉니다. 남은 변경 횟수: {ctx.me.role === 'admin' && app.member_id !== ctx.me.id ? '제한 없음(센터장)' : `${2 - app.reschedule_count}회`}</div>
       <div className="grid2">
         <Field label="실행 예정일"><input type="date" value={exec} min={today()} onChange={(e) => setExec(e.target.value)} /></Field>
         <Field label="자서 예정일"><input type="date" value={sign} min={today()} max={win?.to} onChange={(e) => setSign(e.target.value)} /></Field>
       </div>
-      {win && (
+      <ExecDayWarning problem={execBad} alt={execBad ? prevNextBusinessDay(exec, ctx.holidaySet) : null} onPick={setExec} />
+      {win && !execBad && (
         <div className={`window-box ${signBad ? 'bad' : ''}`}>
           자서 가능 기간 <strong>{win.from || '제한 없음'} ~ {win.to}</strong>
           {signBad && <div className="tiny">자서가 밀리면 실행 예정일도 함께 늦춰 주세요.</div>}

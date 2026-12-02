@@ -110,3 +110,19 @@ export function appAlert(a, holidaySet) {
   if (a.status === '자서완료' && a.exec_date <= t) return { level: 'warn', text: '실행 보고 필요' };
   return null;
 }
+
+// 실행 예정일 검사: 영업일이 아니면 이유를 돌려줌
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+export function execDayProblem(s, holidays) {
+  if (!s) return null;
+  const dow = new Date(`${s}T00:00:00Z`).getUTCDay();
+  const h = (holidays || []).find((x) => x.day === s);
+  if (dow === 0 || dow === 6) return `${WD[dow]}요일`;
+  if (h) return h.name;
+  return null;
+}
+export function prevNextBusinessDay(s, holidaySet) {
+  let p = addDays(s, -1);
+  while (!isBusinessDay(p, holidaySet)) p = addDays(p, -1);
+  return { prev: p, next: nextBusinessDay(s, holidaySet) };
+}

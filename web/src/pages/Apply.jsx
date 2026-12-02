@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { supabase, errText } from '../lib/supabase';
 import { short, won, hangul, maskName } from '../lib/money';
-import { myPools, usable, periodText, lastDay, today, signWindow } from '../lib/pools';
-import { Field, MoneyInput, ErrorBox, Modal, Empty } from '../components/ui';
+import { myPools, usable, periodText, lastDay, today, signWindow, execDayProblem, prevNextBusinessDay } from '../lib/pools';
+import { Field, MoneyInput, ErrorBox, Modal, Empty, ExecDayWarning } from '../components/ui';
 import AddressInput, { addressTitle, addressDetail } from '../components/AddressInput';
 
 export default function Apply({ ctx, go }) {
@@ -33,6 +33,7 @@ export default function Apply({ ctx, go }) {
   const signMax = win?.to;
   const signBad = signDate && win && (signDate < (win.from || '0000') || signDate > win.to);
   const over = amount && amount > avail;
+  const execBad = execDayProblem(execDate, ctx.holidays);
 
   const submit = async () => {
     setErr('');
@@ -42,6 +43,7 @@ export default function Apply({ ctx, go }) {
     if (!address?.bcode) return setErr('물건지 주소를 검색해서 선택해 주세요.');
     if (!address.detail?.trim()) return setErr('물건지 상세주소(동·호수)를 입력해 주세요.');
     if (!signDate || !execDate) return setErr('실행 예정일과 자서 예정일을 입력해 주세요.');
+    if (execBad) return setErr(`실행 예정일은 영업일이어야 합니다 (${execBad}).`);
     if (signBad) return setErr(`자서 예정일은 ${win.from || ''} ~ ${win.to} 사이여야 합니다.`);
     setBusy(true);
     const { data, error } = await supabase.rpc('apply_limit', {
@@ -104,7 +106,8 @@ export default function Apply({ ctx, go }) {
                    onChange={(e) => setSignDate(e.target.value)} />
           </Field>
         </div>
-        {win && (
+        <ExecDayWarning problem={execBad} alt={execBad ? prevNextBusinessDay(execDate, ctx.holidaySet) : null} onPick={setExecDate} />
+        {win && !execBad && (
           <div className={`window-box ${signBad ? 'bad' : ''}`}>
             자서 가능 기간 <strong>{win.from || '제한 없음'} ~ {win.to}</strong>
             <div className="tiny">
@@ -117,7 +120,7 @@ export default function Apply({ ctx, go }) {
         {!win && productId && !execDate && <div className="muted tiny">실행 예정일을 먼저 고르면 자서 가능 기간을 알려드립니다.</div>}
 
         <ErrorBox text={err} />
-        <button className="btn primary block" disabled={busy || over || signBad} onClick={submit}>
+        <button className="btn primary block" disabled={busy || over || signBad || !!execBad} onClick={submit}>
           {busy ? '신청 중…' : '신청하기'}
         </button>
         <div className="muted tiny center">신청하는 순간 한도가 확정됩니다. 자서 예정일 당일 밤 12시까지 자서 완료를 보고해 주세요.</div>

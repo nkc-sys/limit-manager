@@ -128,3 +128,17 @@ export function Segmented({ options, value, onChange }) {
 export function Empty({ children }) {
   return <div className="empty">{children}</div>;
 }
+
+// 실행 예정일이 영업일이 아닐 때 안내 + 앞뒤 영업일로 바로 바꾸기
+export function ExecDayWarning({ problem, alt, onPick }) {
+  if (!problem) return null;
+  return (
+    <div className="window-box bad">
+      <span>실행 예정일은 영업일이어야 합니다 ({problem}).</span>
+      <div className="row-gap" style={{ marginTop: 6 }}>
+        <button type="button" className="btn" onClick={() => onPick(alt.prev)}>앞 영업일 {alt.prev.slice(5)}</button>
+        <button type="button" className="btn" onClick={() => onPick(alt.next)}>뒤 영업일 {alt.next.slice(5)}</button>
+      </div>
+    </div>
+  );
+}
