@@ -225,3 +225,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .segmented.scroll::-webkit-scrollbar { display: none; }
 .segmented.scroll button { flex: 0 0 auto; padding: 0 14px; }
 .addr-detail { margin-top: 2px; }
+.diff { margin: 4px 0 2px; padding-left: 16px; font-size: 12px; color: var(--navy-700); }
+.log-한도 { background: var(--navy-100); color: var(--navy-700); }
+.log-그룹대상자 { background: #F5EBD8; color: #8A6A2C; }
+.log-센터장처리 { background: #FFF3DC; color: #9A6B12; }
+.log-위반제외 { background: #FBE7E5; color: var(--danger); }
+.bottom-tabs button { font-size: 10.5px; }

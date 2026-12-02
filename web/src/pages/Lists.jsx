@@ -101,7 +101,7 @@ function Violations({ ctx }) {
               <div className="muted small">{v.kind} · {new Date(v.created_at).toLocaleString('ko-KR')}</div>
               {v.excused && <div className="muted tiny">제외됨{v.excuse_reason ? ` · ${v.excuse_reason}` : ''}</div>}
             </div>
-            {ctx.me.role === 'admin' && !v.excused && <button className="btn" onClick={() => setExcuse(v)}>제외</button>}
+            {ctx.me.role === 'admin' && !v.excused && v.member_id !== ctx.me.id && <button className="btn" onClick={() => setExcuse(v)}>제외</button>}
           </div>
         </article>
       ))}

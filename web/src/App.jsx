@@ -6,6 +6,7 @@ import { MyApps, Board } from './pages/Lists';
 import { appAlert } from './lib/pools';
 import Pools from './pages/Pools';
 import Members from './pages/Members';
+import Records from './pages/Records';
 import { Field, ErrorBox } from './components/ui';
 import './App.css';
 
@@ -15,6 +16,7 @@ const TABS = [
   { key: 'mine', label: '내 신청', icon: '☰' },
   { key: 'approve', label: '관리', icon: '✓', admin: true },
   { key: 'pools', label: '한도풀', icon: '◎', admin: true },
+  { key: 'records', label: '기록', icon: '◷' },
   { key: 'members', label: '설정', icon: '⚙', admin: true },
 ];
 
@@ -125,6 +127,7 @@ function Main({ session }) {
     approve: <Board ctx={ctx} />,
     pools: <Pools ctx={ctx} />,
     members: <Members ctx={ctx} />,
+    records: <Records ctx={ctx} />,
   };
 
   return (

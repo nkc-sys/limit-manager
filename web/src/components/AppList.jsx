@@ -59,9 +59,10 @@ function AppDetail({ ctx, app, onClose }) {
   const mine = isAdmin || app.member_id === me.id;
   const canSign = mine && ['확정', '확인필요'].includes(app.status);
   const canExec = mine && app.status === '자서완료';
-  const canResched = mine && ['확정', '확인필요'].includes(app.status) && (isAdmin || app.reschedule_count < 2);
+  const own = app.member_id === me.id;
+  const canResched = mine && ['확정', '확인필요'].includes(app.status) && ((isAdmin && !own) || app.reschedule_count < 2);
   const canReturn = mine && ['확정', '확인필요', '자서완료'].includes(app.status);
-  const canRestore = isAdmin && ['반납', '자동반납'].includes(app.status);
+  const canRestore = isAdmin && !own && ['반납', '자동반납'].includes(app.status);
 
   const run = async (action, reason) => {
     setErr(''); setBusy(action);
@@ -97,7 +98,7 @@ function AppDetail({ ctx, app, onClose }) {
         <dt>상품</dt><dd>{prod ? `[${prod.loan_type}] ${prod.name}` : app.loan_type}</dd>
         <dt>자서 예정일</dt><dd>{app.sign_date}</dd>
         <dt>실행 예정일</dt><dd>{app.exec_date}</dd>
-        <dt>일정 변경</dt><dd>{app.reschedule_count}회{!isAdmin && app.reschedule_count >= 2 ? ' (더 바꾸려면 센터장 요청)' : ''}</dd>
+        <dt>일정 변경</dt><dd>{app.reschedule_count}회{app.reschedule_count >= 2 && (!isAdmin || own) ? (own && isAdmin ? ' (본인 건은 대표에게 요청)' : ' (더 바꾸려면 센터장 요청)') : ''}</dd>
       </dl>
       <ErrorBox text={err} />
       {doneMsg && <div className="ok-box">{doneMsg}</div>}
@@ -196,7 +197,7 @@ function Reschedule({ ctx, app, prod, onClose, onDone }) {
              <button className="btn" onClick={onClose}>닫기</button>
              <button className="btn primary" disabled={busy || signBad} onClick={save}>{busy ? '처리 중…' : '변경하기'}</button>
            </>}>
-      <div className="muted small">한도는 그대로 유지한 채 날짜만 바꿉니다. 남은 변경 횟수: {ctx.me.role === 'admin' ? '제한 없음(센터장)' : `${2 - app.reschedule_count}회`}</div>
+      <div className="muted small">한도는 그대로 유지한 채 날짜만 바꿉니다. 남은 변경 횟수: {ctx.me.role === 'admin' && app.member_id !== ctx.me.id ? '제한 없음(센터장)' : `${2 - app.reschedule_count}회`}</div>
       <div className="grid2">
         <Field label="실행 예정일"><input type="date" value={exec} min={today()} onChange={(e) => setExec(e.target.value)} /></Field>
         <Field label="자서 예정일"><input type="date" value={sign} min={today()} max={win?.to} onChange={(e) => setSign(e.target.value)} /></Field>
