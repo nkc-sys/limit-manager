@@ -4,7 +4,7 @@ import { supabase, errText } from '../lib/supabase';
 import { won, hangul } from '../lib/money';
 import { appAlert, signWindow, today, myPools, usable, lastDay, execDayProblem, prevNextBusinessDay, productCap } from '../lib/pools';
 import { short } from '../lib/money';
-import { Modal, StatusChip, ErrorBox, Empty, Field, Segmented, ExecDayWarning } from './ui';
+import { Modal, StatusChip, ErrorBox, Empty, Field, Segmented, ExecDayWarning, MoneyInput } from './ui';
 import { addressTitle, addressDetail } from './AddressInput';
 
 // 신청 목록 + 상세 팝업(보고·일정변경·반납·이력)
@@ -65,9 +65,11 @@ function AppDetail({ ctx, app, onClose }) {
   const canReturn = mine && ['확정', '확인필요', '자서완료'].includes(app.status);
   const canRestore = isAdmin && !own && ['반납', '자동반납'].includes(app.status);
 
-  const run = async (action, reason) => {
+  const run = async (action, reason, signedAmount) => {
     setErr(''); setBusy(action);
-    const { error } = await supabase.rpc('report_application', { p_app_id: app.id, p_action: action, p_reason: reason || null });
+    const { error } = await supabase.rpc('report_application', {
+      p_app_id: app.id, p_action: action, p_reason: reason || null, p_signed_amount: signedAmount ?? null,
+    });
     setBusy('');
     if (error) { setErr(errText(error)); return false; }
     setDoneMsg(`✓ ${action} 완료`);
@@ -82,7 +84,7 @@ function AppDetail({ ctx, app, onClose }) {
   return (
     <Modal title={`${app.customer_name} · ${app.app_no}`} onClose={onClose}
            footer={(canSign || canExec || canResched || canReturn || canRestore) ? <>
-             {canSign && <button className="btn primary" disabled={!!busy} onClick={() => run('자서완료')}>{busy === '자서완료' ? '처리 중…' : '자서 완료'}</button>}
+             {canSign && <button className="btn primary" disabled={!!busy} onClick={() => setSub('sign')}>자서 완료</button>}
              {canExec && <button className="btn primary" disabled={!!busy} onClick={() => run('실행')}>{busy === '실행' ? '처리 중…' : '실행 완료'}</button>}
              {canResched && <button className="btn" onClick={() => setSub('resched')}>일정 변경</button>}
              {canReturn && <button className="btn danger" onClick={() => setSub('return')}>반납</button>}
@@ -92,6 +94,9 @@ function AppDetail({ ctx, app, onClose }) {
       {al && <div className={`alert-line ${al.level} center`}>{al.text}</div>}
       <p className="big-amount">{won(app.amount)}</p>
       <p className="muted center">{hangul(app.amount)}</p>
+      {app.reserved_amount && Number(app.reserved_amount) !== Number(app.amount) && (
+        <p className="muted small center">예약 {won(app.reserved_amount)} → 자서 {won(app.amount)} ({won(app.reserved_amount - app.amount)} 반환)</p>
+      )}
       <dl className="kv">
         <dt>상담사</dt><dd>{app.member_name} ({app.team_name || '팀 없음'})</dd>
         <dt>물건지</dt><dd>{app.addr_bname ? `${addressTitle(app)} ${addressDetail(app)}` : '-'}{app.addr_road && <div className="muted tiny">{app.addr_road}</div>}</dd>
@@ -115,6 +120,8 @@ function AppDetail({ ctx, app, onClose }) {
         ))}
       </ul>
 
+      {sub === 'sign' && <SignReport app={app} onClose={() => setSub(null)}
+                                     onConfirm={async (amt) => { const ok = await run('자서완료', null, amt); if (ok) setSub(null); return ok; }} />}
       {sub === 'resched' && <Reschedule ctx={ctx} app={app} prod={prod} onClose={() => setSub(null)}
                                         onDone={() => { setSub(null); setDoneMsg('✓ 일정 변경 완료'); ctx.reload(); }} />}
       {sub === 'return' && <ReasonModal title="한도 반납" reasons={RETURN_REASONS} danger confirm="반납하기"
@@ -229,6 +236,29 @@ function Reschedule({ ctx, app, prod, onClose, onDone }) {
       <Field label="변경 사유"><Segmented options={RESCHED_REASONS} value={pick} onChange={setPick} /></Field>
       <Field label={pick === '기타' ? '사유 (필수)' : '메모 (선택)'}><input value={text} onChange={(e) => setText(e.target.value)} /></Field>
       <ErrorBox text={err} />
+    </Modal>
+  );
+}
+
+// 자서 보고: 실제 자서 금액 입력 (예약 금액 이하, 줄어든 만큼 한도 반환)
+function SignReport({ app, onClose, onConfirm }) {
+  const [amt, setAmt] = useState(Number(app.amount));
+  const [busy, setBusy] = useState(false);
+  const over = amt > Number(app.amount);
+  const back = amt && !over ? Number(app.amount) - amt : 0;
+  return (
+    <Modal title="자서 완료 보고" onClose={onClose}
+           footer={<>
+             <button className="btn" onClick={onClose}>닫기</button>
+             <button className="btn primary" disabled={busy || !amt || over}
+                     onClick={async () => { setBusy(true); await onConfirm(amt); setBusy(false); }}>
+               {busy ? '처리 중…' : '자서 완료'}
+             </button>
+           </>}>
+      <div className="muted small">예약 금액 {won(app.amount)}</div>
+      <MoneyInput label="실제 자서 금액" value={amt} onChange={setAmt} autoFocus />
+      {over && <div className="warn">예약 금액보다 많이 자서할 수 없습니다. 추가 금액은 새로 신청해 주세요.</div>}
+      {back > 0 && <div className="window-box"><span>차액 <strong>{won(back)}</strong>은 바로 한도에 반환되어 다른 신청에 쓸 수 있습니다.</span></div>}
     </Modal>
   );
 }
