@@ -126,3 +126,16 @@ export function prevNextBusinessDay(s, holidaySet) {
   while (!isBusinessDay(p, holidaySet)) p = addDays(p, -1);
   return { prev: p, next: nextBusinessDay(s, holidaySet) };
 }
+
+// 상품별 1건 신청 제한 금액 (DB와 같은 규칙)
+export function productCap(limits, productId, on = today()) {
+  const rows = (limits || [])
+    .filter((l) => l.product_id === Number(productId) && l.effective_from <= on && (!l.effective_to || l.effective_to >= on))
+    .sort((a, b) => b.effective_from.localeCompare(a.effective_from) || b.id - a.id);
+  return rows[0] || null;   // { max_amount: null } = 제한 없음
+}
+export function nextProductCap(limits, productId, on = today()) {
+  return (limits || [])
+    .filter((l) => l.product_id === Number(productId) && l.effective_from > on)
+    .sort((a, b) => a.effective_from.localeCompare(b.effective_from))[0] || null;
+}

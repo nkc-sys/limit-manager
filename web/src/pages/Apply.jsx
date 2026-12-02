@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { short, won, hangul, maskName } from '../lib/money';
-import { myPools, usable, periodText, lastDay, today, signWindow, execDayProblem, prevNextBusinessDay } from '../lib/pools';
+import { myPools, usable, periodText, lastDay, today, signWindow, execDayProblem, prevNextBusinessDay, productCap, nextProductCap } from '../lib/pools';
 import { Field, MoneyInput, ErrorBox, Modal, Empty, ExecDayWarning } from '../components/ui';
 import AddressInput, { addressTitle, addressDetail } from '../components/AddressInput';
 
@@ -33,6 +33,9 @@ export default function Apply({ ctx, go }) {
   const signMin = win?.from && win.from > today() ? win.from : today();
   const signMax = win?.to;
   const signBad = signDate && win && (signDate < (win.from || '0000') || signDate > win.to);
+  const cap = product ? productCap(ctx.productLimits, product.id) : null;
+  const capNext = product ? nextProductCap(ctx.productLimits, product.id) : null;
+  const overCap = amount && cap?.max_amount && amount > cap.max_amount;
   const over = amount && amount > avail;
   const execBad = execDayProblem(execDate, ctx.holidays);
 
@@ -41,6 +44,7 @@ export default function Apply({ ctx, go }) {
     if (!productId) return setErr('상품을 선택해 주세요.');
     if (!customer.trim()) return setErr('고객명을 입력해 주세요.');
     if (!amount) return setErr('신청 금액을 입력해 주세요.');
+    if (overCap) return setErr(`이 상품은 1건 최대 ${won(cap.max_amount)}까지 신청할 수 있습니다.`);
     if (!address?.bcode) return setErr('물건지 주소를 검색해서 선택해 주세요.');
     if (!address.detail?.trim()) return setErr('물건지 상세주소(동·호수)를 입력해 주세요.');
     if (!signDate || !execDate) return setErr('실행 예정일과 자서 예정일을 입력해 주세요.');
@@ -96,6 +100,13 @@ export default function Apply({ ctx, go }) {
 
         <MoneyInput label="신청 금액" value={amount} onChange={setAmount} />
         {over && <div className="warn">신청 가능 금액({won(avail)})을 넘습니다.</div>}
+        {overCap && <div className="warn">이 상품은 1건 최대 {won(cap.max_amount)}까지 신청할 수 있습니다.</div>}
+        {product && (cap?.max_amount || capNext) && (
+          <div className="muted tiny">
+            {cap?.max_amount ? `1건 신청 한도 ${short(cap.max_amount)} (${cap.effective_from}부터)` : '1건 신청 한도 없음'}
+            {capNext && ` · ${capNext.effective_from}부터 ${capNext.max_amount ? short(capNext.max_amount) : '제한 없음'}`}
+          </div>
+        )}
 
         <div className="grid2">
           <Field label="실행 예정일">
@@ -123,7 +134,7 @@ export default function Apply({ ctx, go }) {
         {!win && productId && !execDate && <div className="muted tiny">실행 예정일을 먼저 고르면 자서 가능 기간을 알려드립니다.</div>}
 
         <ErrorBox text={err} />
-        <button className="btn primary block" disabled={busy || over || signBad || !!execBad} onClick={submit}>
+        <button className="btn primary block" disabled={busy || over || overCap || signBad || !!execBad} onClick={submit}>
           {busy ? '신청 중…' : '신청하기'}
         </button>
         <div className="muted tiny center">신청하는 순간 한도가 확정됩니다. 자서 예정일 당일 밤 12시까지 자서 완료를 보고해 주세요.</div>

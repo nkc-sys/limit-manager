@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
-import { Modal, Field, SaveButton, ErrorBox, Segmented, Empty } from '../components/ui';
+import { Modal, Field, SaveButton, ErrorBox, Segmented, Empty, MoneyInput } from '../components/ui';
+import { productCap, today } from '../lib/pools';
+import { won, short } from '../lib/money';
 
 const ROLE_LABEL = { admin: '센터장', leader: '팀장', counselor: '상담사', viewer: '조회' };
 
@@ -53,7 +55,8 @@ export default function Members({ ctx }) {
             <article className="card compact clickable" key={p.id} onClick={() => setEditProd(p)}>
               <div className="card-row">
                 <div><strong>[{p.loan_type}] {p.name}</strong>
-                  <div className="muted small">최장 {p.max_days ? `${p.max_days}일` : '제한 없음'} · 최소 {p.min_business_days ? `${p.min_business_days}영업일` : '제한 없음'}</div></div>
+                  <div className="muted small">최장 {p.max_days ? `${p.max_days}일` : '제한 없음'} · 최소 {p.min_business_days ? `${p.min_business_days}영업일` : '제한 없음'}</div>
+                  <div className="muted small">1건 한도 {productCap(ctx.productLimits, p.id)?.max_amount ? short(productCap(ctx.productLimits, p.id).max_amount) : '없음'}</div></div>
                 <span className={`chip ${p.active ? 'st-ok' : 'st-off'}`}>{p.active ? '사용' : '중지'}</span>
               </div>
             </article>
@@ -205,6 +208,7 @@ function ProductForm({ ctx, product, onClose }) {
       </div>
       <Field label="사용 여부"><Segmented options={[{ value: true, label: '사용' }, { value: false, label: '중지' }]} value={active} onChange={setActive} /></Field>
       <ErrorBox text={err} />
+      {!isNew && <ProductLimits ctx={ctx} product={product} />}
     </Modal>
   );
 }
@@ -250,6 +254,54 @@ function Holidays({ ctx }) {
           </div>
         </article>
       ))}
+    </>
+  );
+}
+
+// 상품별 1건 신청 제한 금액 (기간별)
+function ProductLimits({ ctx, product }) {
+  const rows = (ctx.productLimits || []).filter((l) => l.product_id === product.id)
+    .sort((a, b) => b.effective_from.localeCompare(a.effective_from));
+  const cur = productCap(ctx.productLimits, product.id);
+  const [from, setFrom] = useState(today());
+  const [amount, setAmount] = useState(null);
+  const [memo, setMemo] = useState('');
+  const [err, setErr] = useState('');
+  const add = async () => {
+    setErr('');
+    if (!from) { setErr('적용 시작일을 골라 주세요.'); return false; }
+    const { error } = await supabase.rpc('set_product_limit', { p_product: product.id, p_amount: amount || null, p_from: from, p_memo: memo || null });
+    if (error) { setErr(errText(error)); return false; }
+    setAmount(null); setMemo(''); ctx.reload();
+    return true;
+  };
+  const del = async (id) => {
+    setErr('');
+    const { error } = await supabase.rpc('delete_product_limit', { p_id: id });
+    if (error) setErr(errText(error)); else ctx.reload();
+  };
+  return (
+    <>
+      <h4 className="sub-title">1건 신청 제한 금액</h4>
+      <div className="muted tiny">신청하는 날짜 기준으로 적용됩니다. 새 제한을 등록하면 이전 제한은 그 전날로 끝나요. 금액을 비우면 그날부터 제한 없음입니다.</div>
+      {rows.length === 0 && <div className="muted small">등록된 제한이 없습니다.</div>}
+      <ul className="limit-list">
+        {rows.map((l) => (
+          <li key={l.id} className={cur?.id === l.id ? 'cur' : ''}>
+            <div>
+              <strong>{l.max_amount ? won(l.max_amount) : '제한 없음'}</strong>
+              {cur?.id === l.id && <span className="chip st-ok">적용 중</span>}
+              <div className="muted tiny">{l.effective_from} ~ {l.effective_to || ''}{l.memo ? ` · ${l.memo}` : ''}</div>
+            </div>
+            {l.effective_from > today() && <button type="button" className="btn danger" onClick={() => del(l.id)}>삭제</button>}
+          </li>
+        ))}
+      </ul>
+      <Field label="적용 시작일"><DateInput value={from} min={today()} holidays={ctx.holidays} onChange={setFrom} title="적용 시작일" /></Field>
+      <MoneyInput label="1건 최대 금액 (비우면 제한 없음)" value={amount} onChange={setAmount} />
+      <Field label="메모"><input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 국민은행 공문 12/1" /></Field>
+      <ErrorBox text={err} />
+      <SaveButton label="제한 등록" onSave={add} className="block" />
     </>
   );
 }
