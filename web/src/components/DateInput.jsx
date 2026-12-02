@@ -35,7 +35,10 @@ export default function DateInput({ value, onChange, min, max, holidays = [], pl
       <button type="button" className={`date-field ${value ? '' : 'empty'} ${off ? 'off' : ''}`} onClick={() => setOpen(true)}>
         <span>{value ? dateLabel(value) : placeholder}</span>
         {value && hol[value] && <span className="date-hol">{hol[value]}</span>}
-        <span className="date-ic">📅</span>
+        <svg className="date-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+          <path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        </svg>
       </button>
       {open && (
         <Calendar value={value} min={min} max={max} hol={hol} title={title} openAt={openAt} highlight={highlight} note={note}

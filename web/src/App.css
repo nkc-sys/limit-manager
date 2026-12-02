@@ -240,7 +240,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .date-field.empty { color: #98A2B3; }
 .date-field.off > span:first-child { color: var(--danger); }
 .date-hol { font-size: 11.5px; color: var(--danger); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.date-ic { margin-left: auto; font-size: 15px; }
+.date-ic { margin-left: auto; flex: 0 0 auto; color: var(--muted); }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cal-head .icon-btn { font-size: 26px; padding: 0 12px; color: var(--navy-700); }
 .cal-ym { display: flex; gap: 6px; }

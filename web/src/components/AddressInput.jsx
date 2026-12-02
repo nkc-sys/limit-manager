@@ -63,7 +63,12 @@ export default function AddressInput({ value, onChange, label = '물건지 주�
           <span className="addr-change">변경</span>
         </button>
       ) : (
-        <button type="button" className="btn addr-btn" onClick={() => setOpen(true)}>🔍 주소 검색</button>
+        <button type="button" className="btn addr-btn" onClick={() => setOpen(true)}>
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: 6 }}>
+            <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            <path d="M15.5 15.5 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>주소 검색
+        </button>
       )}
       {value && (
         <input className="addr-detail" value={value.detail || ''} placeholder="상세주소 (예: 101동 1203호)"
