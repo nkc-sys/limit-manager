@@ -3,6 +3,7 @@ import { supabase, errText } from '../lib/supabase';
 import { short, won, hangul } from '../lib/money';
 import { myPools, usable, periodText, lastDay, today, signWindow } from '../lib/pools';
 import { Field, MoneyInput, ErrorBox, Modal, Empty } from '../components/ui';
+import AddressInput, { addressTitle } from '../components/AddressInput';
 
 export default function Apply({ ctx, go }) {
   const { me, pools, groupMembers, products } = ctx;
@@ -18,6 +19,7 @@ export default function Apply({ ctx, go }) {
   const [amount, setAmount] = useState(null);
   const [signDate, setSignDate] = useState('');
   const [execDate, setExecDate] = useState('');
+  const [address, setAddress] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
@@ -37,17 +39,18 @@ export default function Apply({ ctx, go }) {
     if (!productId) return setErr('상품을 선택해 주세요.');
     if (!customer.trim()) return setErr('고객명을 입력해 주세요.');
     if (!amount) return setErr('신청 금액을 입력해 주세요.');
+    if (!address?.bcode) return setErr('물건지 주소를 검색해서 선택해 주세요.');
     if (!signDate || !execDate) return setErr('실행 예정일과 자서 예정일을 입력해 주세요.');
     if (signBad) return setErr(`자서 예정일은 ${win.from || ''} ~ ${win.to} 사이여야 합니다.`);
     setBusy(true);
     const { data, error } = await supabase.rpc('apply_limit', {
       p_pool: poolId, p_product_id: Number(productId), p_customer_name: customer.trim(),
-      p_amount: amount, p_sign_date: signDate, p_exec_date: execDate,
+      p_amount: amount, p_sign_date: signDate, p_exec_date: execDate, p_address: address,
     });
     setBusy(false);
     if (error) return setErr(errText(error));
     setDone(data);
-    setCustomer(''); setAmount(null);
+    setCustomer(''); setAmount(null); setAddress(null);
     ctx.reload();
   };
 
@@ -85,6 +88,8 @@ export default function Apply({ ctx, go }) {
           </Field>
         </div>
 
+        <AddressInput value={address} onChange={setAddress} />
+
         <MoneyInput label="신청 금액" value={amount} onChange={setAmount} />
         {over && <div className="warn">신청 가능 금액({won(avail)})을 넘습니다.</div>}
 
@@ -114,7 +119,7 @@ export default function Apply({ ctx, go }) {
         <button className="btn primary block" disabled={busy || over || signBad} onClick={submit}>
           {busy ? '신청 중…' : '신청하기'}
         </button>
-        <div className="muted tiny center">신청하는 순간 한도가 잡히고, 센터장 승인을 기다립니다.</div>
+        <div className="muted tiny center">신청하는 순간 한도가 확정됩니다. 자서 예정일 당일 밤 12시까지 자서 완료를 보고해 주세요.</div>
       </section>
 
       {done && (
@@ -128,6 +133,7 @@ export default function Apply({ ctx, go }) {
           <dl className="kv">
             <dt>신청번호</dt><dd>{done.app_no}</dd>
             <dt>고객명</dt><dd>{done.customer_name}</dd>
+            <dt>물건지</dt><dd>{addressTitle(done)}</dd>
             <dt>자서 / 실행</dt><dd>{done.sign_date} / {done.exec_date}</dd>
           </dl>
         </Modal>

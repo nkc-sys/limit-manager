@@ -103,8 +103,8 @@ export function ErrorBox({ text }) {
 }
 
 const STATUS_CLASS = {
-  신청: 'st-wait', 승인: 'st-ok', 자서완료: 'st-sign', 실행: 'st-done',
-  반려: 'st-no', 취소: 'st-off', 기한만료: 'st-no',
+  확정: 'st-ok', 확인필요: 'st-wait', 자서완료: 'st-sign', 실행: 'st-done',
+  반납: 'st-off', 자동반납: 'st-no',
 };
 export function StatusChip({ status }) {
   return <span className={`chip ${STATUS_CLASS[status] || ''}`}>{status}</span>;
@@ -112,7 +112,7 @@ export function StatusChip({ status }) {
 
 export function Segmented({ options, value, onChange }) {
   return (
-    <div className="segmented" role="group">
+    <div className={`segmented ${options.length > 4 ? 'scroll' : ''}`} role="group">
       {options.map((o) => {
         const v = typeof o === 'string' ? o : o.value;
         const l = typeof o === 'string' ? o : o.label;

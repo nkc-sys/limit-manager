@@ -93,3 +93,20 @@ export function signWindow(exec, product, holidaySet) {
     to: product.min_business_days ? latestSignDate(exec, product.min_business_days, holidaySet) : exec,
   };
 }
+
+// 실행 보고 기한: 실행 예정일 다음 영업일
+export function nextBusinessDay(s, holidaySet) {
+  let d = addDays(s, 1);
+  while (!isBusinessDay(d, holidaySet)) d = addDays(d, 1);
+  return d;
+}
+// 화면 표시용 상태 보조 정보
+export function appAlert(a, holidaySet) {
+  const t = today();
+  if (a.status === '확인필요') return { level: 'bad', text: '자서 미보고 — 오늘 12시까지 보고하지 않으면 자동 반납' };
+  if (a.status === '확정' && a.sign_date === t) return { level: 'warn', text: '오늘 자서 예정 — 밤 12시까지 보고' };
+  if (a.status === '확정' && a.sign_date < t) return { level: 'bad', text: '자서 예정일 지남' };
+  if (a.status === '자서완료' && t > nextBusinessDay(a.exec_date, holidaySet)) return { level: 'bad', text: '실행 미보고' };
+  if (a.status === '자서완료' && a.exec_date <= t) return { level: 'warn', text: '실행 보고 필요' };
+  return null;
+}

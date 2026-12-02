@@ -144,7 +144,7 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
   const [confirmClose, setConfirmClose] = useState(false);
   const inGroup = new Set(groupMembers.filter((g) => g.pool_id === pool.id).map((g) => g.member_id));
   const [picked, setPicked] = useState(inGroup);
-  const holding = apps.filter((a) => a.pool_id === pool.id && ['신청', '승인', '자서완료', '실행'].includes(a.status));
+  const holding = apps.filter((a) => a.pool_id === pool.id && ['확정', '확인필요', '자서완료', '실행'].includes(a.status));
 
   const saveGroup = async () => {
     setErr('');

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase, errText } from './lib/supabase';
 import Home from './pages/Home';
 import Apply from './pages/Apply';
-import { MyApps, Approvals } from './pages/Lists';
+import { MyApps, Board } from './pages/Lists';
+import { appAlert } from './lib/pools';
 import Pools from './pages/Pools';
 import Members from './pages/Members';
 import { Field, ErrorBox } from './components/ui';
@@ -12,7 +13,7 @@ const TABS = [
   { key: 'home', label: '홈', icon: '⌂' },
   { key: 'apply', label: '신청', icon: '＋' },
   { key: 'mine', label: '내 신청', icon: '☰' },
-  { key: 'approve', label: '승인', icon: '✓', admin: true },
+  { key: 'approve', label: '관리', icon: '✓', admin: true },
   { key: 'pools', label: '한도풀', icon: '◎', admin: true },
   { key: 'members', label: '설정', icon: '⚙', admin: true },
 ];
@@ -65,7 +66,7 @@ function Main({ session }) {
     const { data: me, error: e1 } = await supabase.rpc('link_my_member');
     if (e1) { setErr(errText(e1)); return; }
     if (!me || !me.id) { setData({ me: null }); return; }
-    const [teams, members, products, pools, groupMembers, apps, holidays] = await Promise.all([
+    const [teams, members, products, pools, groupMembers, apps, holidays, violations] = await Promise.all([
       supabase.from('teams').select('*').order('name'),
       supabase.from('members').select('*').order('name'),
       supabase.from('products').select('*').order('loan_type').order('name'),
@@ -73,14 +74,15 @@ function Main({ session }) {
       supabase.from('limit_group_members').select('*'),
       supabase.from('applications').select('*').order('created_at', { ascending: false }).limit(2000),
       supabase.from('holidays').select('*').order('day'),
+      supabase.from('violations').select('*').order('created_at', { ascending: false }).limit(500),
     ]);
-    const firstErr = [teams, members, products, pools, groupMembers, apps, holidays].find((r) => r.error);
+    const firstErr = [teams, members, products, pools, groupMembers, apps, holidays, violations].find((r) => r.error);
     if (firstErr) { setErr(errText(firstErr.error)); return; }
     setErr('');
     setData({
       me, teams: teams.data, members: members.data, products: products.data,
       pools: pools.data, groupMembers: groupMembers.data, apps: apps.data,
-      holidays: holidays.data, holidaySet: new Set(holidays.data.map((h) => h.day)),
+      violations: violations.data, holidays: holidays.data, holidaySet: new Set(holidays.data.map((h) => h.day)),
     });
   }, []);
 
@@ -113,13 +115,14 @@ function Main({ session }) {
     reload: load,
     teamName: (id) => data.teams.find((t) => t.id === id)?.name,
   };
-  const waiting = data.apps.filter((a) => a.status === '신청').length;
+  const hs = new Set(data.holidays.map((h) => h.day));
+  const waiting = data.apps.filter((a) => appAlert(a, hs)?.level === 'bad').length;
 
   const pages = {
     home: <Home ctx={ctx} go={setTab} />,
     apply: <Apply ctx={ctx} go={setTab} />,
     mine: <MyApps ctx={ctx} />,
-    approve: <Approvals ctx={ctx} />,
+    approve: <Board ctx={ctx} />,
     pools: <Pools ctx={ctx} />,
     members: <Members ctx={ctx} />,
   };

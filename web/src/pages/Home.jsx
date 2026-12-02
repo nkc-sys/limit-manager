@@ -5,7 +5,7 @@ import { Empty, StatusChip } from '../components/ui';
 export default function Home({ ctx, go }) {
   const { me, pools, groupMembers, apps } = ctx;
   const list = myPools(pools, me, groupMembers);
-  const mine = apps.filter((a) => a.member_id === me.id && ['신청', '승인', '자서완료'].includes(a.status));
+  const mine = apps.filter((a) => a.member_id === me.id && ['확정', '확인필요', '자서완료'].includes(a.status));
   const holding = mine.reduce((s, a) => s + Number(a.amount), 0);
 
   return (

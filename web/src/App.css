@@ -198,3 +198,29 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .amount, .right { white-space: nowrap; }
 .window-box { background: var(--navy-100); color: var(--navy-900); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; display: flex; flex-direction: column; gap: 2px; }
 .window-box.bad { background: #FBE7E5; color: var(--danger); }
+
+/* 주소 검색 */
+.addr-btn { width: 100%; justify-content: center; }
+.addr-picked {
+  position: relative; text-align: left; display: flex; flex-direction: column; gap: 2px;
+  border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 10px 56px 10px 12px; cursor: pointer;
+}
+.addr-change { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--navy-700); font-weight: 700; }
+.postcode-box { height: 60vh; max-height: 520px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+
+/* 알림 표시 */
+.alert-line { font-size: 12px; font-weight: 700; margin-top: 2px; }
+.alert-line.warn { color: #9A6B12; }
+.alert-line.bad { color: var(--danger); }
+.card.al-bad { box-shadow: inset 3px 0 0 var(--danger); }
+.card.al-warn { box-shadow: inset 3px 0 0 var(--gold); }
+.sum-card { flex: 1; background: #fff; border: 0; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer; }
+.sum-card strong { font-size: 18px; color: var(--navy-900); }
+.sum-card.bad strong { color: var(--danger); }
+.chips-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.segmented button { min-width: 56px; }
+/* 선택 버튼이 많을 때: 줄바꿈 대신 가로 스크롤 */
+.segmented button { white-space: nowrap; }
+.segmented.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.segmented.scroll::-webkit-scrollbar { display: none; }
+.segmented.scroll button { flex: 0 0 auto; padding: 0 14px; }
