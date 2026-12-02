@@ -1,0 +1,40 @@
+# supabase/migrations 에 새 SQL 파일을 올리면 Supabase 데이터베이스에 자동 실행
+name: DB 자동 반영
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/migrations/**']
+  workflow_dispatch:
+
+concurrency:
+  group: db-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_YES: 'true'
+      PROJECT_REF: gckfksbwzgrvroxwkzpb
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # 자동화 이전에 SQL Editor로 직접 실행한 파일(001~007)은 '이미 실행됨'으로 기록
+      - name: 기존 실행분 기록
+        run: |
+          supabase migration repair --remote="$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --status applied \
+            20261130000001 20261130000002 20261130000003 \
+            20261202000004 20261202000005 20261202000006 20261202000007
+
+      - name: 실행 예정 목록
+        run: supabase db push --remote="$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --dry-run
+
+      - name: 새 SQL 실행
+        run: supabase db push --remote="$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes
