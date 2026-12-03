@@ -1,9 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { pushModal } from '../lib/backnav';
 import { comma, digitsOnly, hangul } from '../lib/money';
 
 // 팝업: 폰에서도 전체 화면이 아닌 라운드 박스
 export function Modal({ title, onClose, children, footer }) {
+  // 폰 뒤로가기: 이 팝업만 닫히게
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => pushModal(() => closeRef.current?.()), []);
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose?.();
     window.addEventListener('keydown', onKey);

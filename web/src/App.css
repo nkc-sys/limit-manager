@@ -286,3 +286,5 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .filter-chip.clear { border-color: var(--line); background: #fff; color: var(--muted); }
 .segmented.status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .segmented.status-grid button { min-width: 0; padding: 0 4px; }
+.toast { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 60; background: rgba(10,31,68,.92); color: #fff;
+  padding: 10px 16px; border-radius: 999px; font-size: 13px; white-space: nowrap; }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase, errText } from './lib/supabase';
 import Home from './pages/Home';
 import Apply from './pages/Apply';
@@ -9,6 +9,7 @@ import Pools from './pages/Pools';
 import Members from './pages/Members';
 import Records from './pages/Records';
 import { Field, ErrorBox } from './components/ui';
+import { initTabs, pushTab } from './lib/backnav';
 import './App.css';
 
 const TABS = [
@@ -62,7 +63,15 @@ function Login() {
 }
 
 function Main({ session }) {
-  const [tab, setTab] = useState('home');
+  const [tab, setTabRaw] = useState('home');
+  const [toast, setToast] = useState('');
+  // 탭 이동도 뒤로가기 기록에 남김
+  const tabRef = useRef('home');
+  tabRef.current = tab;
+  const setTab = useCallback((k) => { if (tabRef.current !== k) { pushTab(k); setTabRaw(k); } }, []);
+  useEffect(() => {
+    initTabs('home', (k) => setTabRaw(k), (msg) => { setToast(msg); setTimeout(() => setToast(''), 2000); });
+  }, []);
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
 
@@ -154,6 +163,7 @@ function Main({ session }) {
         <h1 className="page-title">{tabs.find((t) => t.key === tab)?.label}</h1>
         {pages[tab]}
       </main>
+      {toast && <div className="toast">{toast}</div>}
       <nav className="bottom-tabs">
         {tabs.map((t) => (
           <button key={t.key} className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>
