@@ -74,10 +74,16 @@ function Main({ session }) {
   }, []);
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
+  const [offline, setOffline] = useState(false);       // 화면은 유지하고 위에 띠만 표시
+  const hasData = useRef(false);
+  const busy = useRef(false);
 
-  const load = useCallback(async () => {
+  // 네트워크 오류(앱 복귀 직후·데이터 끊김)는 잠깐 기다렸다 자동 재시도
+  const isNet = (e) => /failed to fetch|network|load failed|fetch/i.test(String(e?.message || e || ''));
+  const fetchAll = useCallback(async () => {
     const { data: me, error: e1 } = await supabase.rpc('link_my_member');
-    if (e1) { setErr(errText(e1)); return; }
+    if (e1) throw e1;
+    if (!me || !me.id) return { me: null };
     if (!me || !me.id) { setData({ me: null }); return; }
     const [teams, members, products, pools, groupMembers, apps, holidays, violations, productLimits, rounds] = await Promise.all([
       supabase.from('teams').select('*').order('name'),
@@ -92,26 +98,47 @@ function Main({ session }) {
       supabase.from('allocation_rounds').select('*').order('month'),
     ]);
     const firstErr = [teams, members, products, pools, groupMembers, apps, holidays, violations, productLimits, rounds].find((r) => r.error);
-    if (firstErr) { setErr(errText(firstErr.error)); return; }
-    setErr('');
-    setData({
+    if (firstErr) throw firstErr.error;
+    return ({
       me, teams: teams.data, members: members.data, products: products.data,
       pools: pools.data, groupMembers: groupMembers.data, apps: apps.data,
       violations: violations.data, productLimits: productLimits.data, rounds: rounds.data, holidays: holidays.data, holidaySet: new Set(holidays.data.map((h) => h.day)),
     });
   }, []);
 
+  const load = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      for (let i = 0; i < 4; i++) {
+        try {
+          const d = await fetchAll();
+          setData(d); hasData.current = true; setErr(''); setOffline(false);
+          return;
+        } catch (e) {
+          if (!isNet(e)) { if (hasData.current) setOffline(true); else setErr(errText(e)); return; }
+          if (i < 3) await new Promise((r) => setTimeout(r, [1000, 3000, 6000][i]));
+          else if (hasData.current) setOffline(true);
+          else setErr('인터넷 연결이 불안정합니다. 연결되면 자동으로 다시 불러옵니다.');
+        }
+      }
+    } finally { busy.current = false; }
+  }, [fetchAll]);
+
   useEffect(() => {
     load();
-    const onFocus = () => load();
-    window.addEventListener('focus', onFocus);
-    const t = setInterval(load, 30000);
-    return () => { window.removeEventListener('focus', onFocus); clearInterval(t); };
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    const onOnline = () => load();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    // 화면이 보일 때만 30초마다 새로고침 (백그라운드에서는 쉼)
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('online', onOnline); clearInterval(t); };
   }, [load]);
 
   const logout = () => supabase.auth.signOut();
 
-  if (err) return <div className="splash"><ErrorBox text={err} /><button className="btn" onClick={load}>다시 시도</button></div>;
+  if (err) return <div className="splash"><ErrorBox text={err} /><button className="btn" onClick={() => { setErr(''); load(); }}>다시 시도</button></div>;
   if (!data) return <div className="splash">불러오는 중…</div>;
   if (!data.me) {
     return (
@@ -160,6 +187,9 @@ function Main({ session }) {
         </nav>
         <button className="link" onClick={logout}>{data.me.name} · 로그아웃</button>
       </header>
+      {offline && (
+        <div className="net-bar" onClick={load}>연결이 잠시 끊겼어요. 화면은 마지막 상태입니다 · 눌러서 다시 불러오기</div>
+      )}
       <main>
         <h1 className="page-title">{tabs.find((t) => t.key === tab)?.label}</h1>
         {pages[tab]}

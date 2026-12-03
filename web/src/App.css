@@ -294,3 +294,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .tree-fold.d2 { margin-left: 32px; width: calc(100% - 32px); }
 .lv-그룹 { background: #F5EBD8; color: #8A6A2C; }
 .lv { white-space: nowrap; flex-shrink: 0; }
+
+.net-bar { position: sticky; top: 0; z-index: 30; margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px;
+  background: #FFF4DB; color: #7A5A12; font-size: 13px; text-align: center; cursor: pointer; }
