@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import DateInput from './DateInput';
 import { supabase, errText } from '../lib/supabase';
-import { won, hangul } from '../lib/money';
+import { won, hangul, dateTimeSec } from '../lib/money';
 import { appAlert, signWindow, today, myPools, usable, lastDay, execDayProblem, prevNextBusinessDay, productCap } from '../lib/pools';
 import { short } from '../lib/money';
 import { Modal, StatusChip, ErrorBox, Empty, Field, Segmented, ExecDayWarning, MoneyInput } from './ui';
@@ -18,6 +18,7 @@ export const TABLE_COLS = [
     cell: (a, al) => <><strong>{a.customer_name}</strong>{al && <span className={`dot ${al.level}`} />}</> },
   { key: 'amount', label: '금액', num: true, cmp: (a, b) => Number(a.amount) - Number(b.amount), cell: (a) => won(a.amount) },
   { key: 'status', label: '상태', cmp: (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status), cell: (a) => <StatusChip status={a.status} /> },
+  { key: 'created', label: '신청시각', cmp: (a, b) => ko(a.created_at, b.created_at), cell: (a) => <span className="tnum">{dateTimeSec(a.created_at)}</span> },
   { key: 'sign', label: '자서일', cmp: (a, b) => ko(a.sign_date, b.sign_date), cell: (a) => md(a.sign_date) },
   { key: 'exec', label: '실행일', cmp: (a, b) => ko(a.exec_date, b.exec_date), cell: (a) => md(a.exec_date) },
   { key: 'type', label: '종류', cmp: (a, b) => ko(a.loan_type, b.loan_type), cell: (a) => a.loan_type },
@@ -31,7 +32,12 @@ const DEFAULT_ORDER = TABLE_COLS.map((c) => c.key);
 function loadOrder() {
   try {
     const v = JSON.parse(localStorage.getItem('lm_cols') || 'null');
-    if (Array.isArray(v)) return [...v.filter((k) => DEFAULT_ORDER.includes(k)), ...DEFAULT_ORDER.filter((k) => !v.includes(k))];
+    if (Array.isArray(v)) {
+      // 새로 생긴 열은 기본 자리에 끼워 넣음
+      const o = v.filter((k) => DEFAULT_ORDER.includes(k));
+      DEFAULT_ORDER.forEach((k, i) => { if (!o.includes(k)) o.splice(Math.min(i, o.length), 0, k); });
+      return o;
+    }
   } catch { /* 무시 */ }
   return DEFAULT_ORDER;
 }
@@ -229,6 +235,7 @@ function AppDetail({ ctx, app, onClose }) {
         <p className="muted small center">예약 {won(app.reserved_amount)} → 자서 {won(app.amount)} ({won(app.reserved_amount - app.amount)} 반환)</p>
       )}
       <dl className="kv">
+        <dt>신청 시각</dt><dd className="tnum">{dateTimeSec(app.created_at)}</dd>
         <dt>상담사</dt><dd>{app.member_name} ({app.team_name || '팀 없음'})</dd>
         <dt>물건지</dt><dd>{app.addr_bname ? `${addressTitle(app)} ${addressDetail(app)}` : '-'}{app.addr_road && <div className="muted tiny">{app.addr_road}</div>}</dd>
         <dt>한도</dt><dd>{pool ? `[${pool.level}] ${pool.name}` : app.pool_id}</dd>
@@ -245,7 +252,7 @@ function AppDetail({ ctx, app, onClose }) {
         {(hist || []).map((h) => (
           <li key={h.id}>
             <strong>{h.action}</strong> · {h.actor_name}
-            <span className="muted tiny"> {new Date(h.created_at).toLocaleString('ko-KR')}</span>
+            <span className="muted tiny tnum"> {dateTimeSec(h.created_at)}</span>
             {h.reason && <div className="muted small">{h.reason}</div>}
           </li>
         ))}

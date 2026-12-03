@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import AppList, { TABLE_COLS } from '../components/AppList';
 import DateInput from '../components/DateInput';
 import { Modal, Field, MoneyInput, Segmented } from '../components/ui';
-import { short, won } from '../lib/money';
+import { short, won, dateTimeSec } from '../lib/money';
 import { appAlert } from '../lib/pools';
 
 // 신청 조회: 검색·필터·정렬·합계·엑셀
@@ -97,7 +97,7 @@ export default function Search({ ctx, scope }) {
     const rows = shown.map((a) => [a.app_no, a.team_name, a.member_name, a.customer_name, a.loan_type, prods[a.product_id] || '',
       a.amount, a.reserved_amount ?? a.amount, a.sign_date, a.exec_date, a.status, a.addr_jibun || a.addr_road || '',
       a.addr_detail || '', a.addr_bcode || '', pools[a.pool_id] || a.pool_id, a.reschedule_count,
-      new Date(a.created_at).toLocaleString('ko-KR')]);
+      dateTimeSec(a.created_at)]);
     const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);

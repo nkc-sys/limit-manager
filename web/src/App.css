@@ -326,3 +326,4 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .app-table th.drag-src { background: var(--navy-700); color: #fff; }
 .app-table th.drag-src .sort-arrow { color: #fff; }
 .app-table th.drop-at { box-shadow: inset 3px 0 0 var(--gold); }
+.tnum { font-variant-numeric: tabular-nums; }

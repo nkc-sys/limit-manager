@@ -69,3 +69,13 @@ export function maskName(name) {
   if (s.length === 2) return `${s[0]}○`;
   return s[0] + '○'.repeat(s.length - 2) + s[s.length - 1];
 }
+
+// 시각을 한국시간 초 단위로: 2027-01-05 14:03:27
+export function dateTimeSec(ts) {
+  if (!ts) return '';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
