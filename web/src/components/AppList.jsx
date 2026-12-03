@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import DateInput from './DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { won, hangul } from '../lib/money';
@@ -9,47 +9,136 @@ import { addressTitle, addressDetail } from './AddressInput';
 
 // 신청 목록 + 상세 팝업(보고·일정변경·반납·이력)
 const md = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '');
+const STATUS_ORDER = ['확인필요', '확정', '자서완료', '실행', '반납', '자동반납'];
+const ko = (x, y) => String(x || '').localeCompare(String(y || ''), 'ko');
 
-export default function AppList({ ctx, list, mode, view = 'card' }) {
+// 표 열 정의: key · 제목 · 정렬값 · 셀
+export const TABLE_COLS = [
+  { key: 'customer', label: '고객', cmp: (a, b) => ko(a.customer_name, b.customer_name),
+    cell: (a, al) => <><strong>{a.customer_name}</strong>{al && <span className={`dot ${al.level}`} />}</> },
+  { key: 'amount', label: '금액', num: true, cmp: (a, b) => Number(a.amount) - Number(b.amount), cell: (a) => won(a.amount) },
+  { key: 'status', label: '상태', cmp: (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status), cell: (a) => <StatusChip status={a.status} /> },
+  { key: 'sign', label: '자서일', cmp: (a, b) => ko(a.sign_date, b.sign_date), cell: (a) => md(a.sign_date) },
+  { key: 'exec', label: '실행일', cmp: (a, b) => ko(a.exec_date, b.exec_date), cell: (a) => md(a.exec_date) },
+  { key: 'type', label: '종류', cmp: (a, b) => ko(a.loan_type, b.loan_type), cell: (a) => a.loan_type },
+  { key: 'team', label: '팀', admin: true, cmp: (a, b) => ko(a.team_name, b.team_name), cell: (a) => a.team_name },
+  { key: 'member', label: '상담사', admin: true, cmp: (a, b) => ko(a.member_name, b.member_name), cell: (a) => a.member_name },
+  { key: 'addr', label: '물건지', muted: true, cmp: (a, b) => ko(`${a.addr_sigungu}${a.addr_bname}`, `${b.addr_sigungu}${b.addr_bname}`),
+    cell: (a) => (a.addr_bname ? `${a.addr_sigungu || ''} ${a.addr_bname}` : '') },
+  { key: 'no', label: '신청번호', muted: true, cmp: (a, b) => ko(a.app_no, b.app_no), cell: (a) => a.app_no },
+];
+const DEFAULT_ORDER = TABLE_COLS.map((c) => c.key);
+function loadOrder() {
+  try {
+    const v = JSON.parse(localStorage.getItem('lm_cols') || 'null');
+    if (Array.isArray(v)) return [...v.filter((k) => DEFAULT_ORDER.includes(k)), ...DEFAULT_ORDER.filter((k) => !v.includes(k))];
+  } catch { /* 무시 */ }
+  return DEFAULT_ORDER;
+}
+
+// 머리글: 누르면 정렬(▲▼), 길게 누르거나 끌면 열 이동
+function AppTable({ ctx, list, admin, colSort, onSort, onOpen }) {
+  const [order, setOrderRaw] = useState(loadOrder);
+  const setOrder = (o) => { setOrderRaw(o); try { localStorage.setItem('lm_cols', JSON.stringify(o)); } catch { /* 무시 */ } };
+  const cols = order.map((k) => TABLE_COLS.find((c) => c.key === k)).filter((c) => !c.admin || admin);
+  const wrap = useRef(null);
+  const drag = useRef(null);          // { key, x0, y0, moved, timer }
+  const [dragKey, setDragKey] = useState(null);
+  const [overKey, setOverKey] = useState(null);
+
+  const keyAt = (x, y) => document.elementFromPoint(x, y)?.closest('th[data-key]')?.dataset.key || null;
+  const endDrag = () => { clearTimeout(drag.current?.timer); drag.current = null; setDragKey(null); setOverKey(null); };
+
+  const onDown = (e, key) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const d = { key, x0: e.clientX, y0: e.clientY, active: false, pid: e.pointerId, el: e.currentTarget };
+    // 마우스는 바로 끌기, 손가락은 0.35초 길게 누르면 끌기 시작
+    d.timer = setTimeout(() => { if (drag.current === d) { d.active = true; setDragKey(key); try { d.el.setPointerCapture(d.pid); } catch { /* 무시 */ } navigator.vibrate?.(15); } },
+      e.pointerType === 'mouse' ? 0 : 350);
+    drag.current = d;
+  };
+  const onMove = (e) => {
+    const d = drag.current; if (!d) return;
+    const dx = e.clientX - d.x0; const dy = e.clientY - d.y0;
+    if (!d.active) { if (Math.hypot(dx, dy) > 8) { clearTimeout(d.timer); drag.current = null; } return; }
+    e.preventDefault();
+    d.moved = true;
+    setOverKey(keyAt(e.clientX, e.clientY));
+    // 가장자리로 끌면 표를 옆으로 밀어 줌
+    const w = wrap.current; if (w) {
+      const r = w.getBoundingClientRect();
+      if (e.clientX > r.right - 40) w.scrollLeft += 12; else if (e.clientX < r.left + 40) w.scrollLeft -= 12;
+    }
+  };
+  const onUp = (e, key) => {
+    const d = drag.current;
+    if (d && d.active && d.moved) {
+      const target = keyAt(e.clientX, e.clientY);
+      if (target && target !== d.key) {
+        const o = order.filter((k) => k !== d.key);
+        const ti = o.indexOf(target);
+        const from = order.indexOf(d.key); const to = order.indexOf(target);
+        o.splice(from < to ? ti + 1 : ti, 0, d.key);
+        setOrder(o);
+      }
+    } else if (d && !d.moved) {
+      // 짧게 누름 → 정렬: 오름 → 내림 → 해제
+      const cur = colSort?.key === key ? colSort.dir : null;
+      onSort(cur === null ? { key, dir: 'asc' } : cur === 'asc' ? { key, dir: 'desc' } : null);
+    }
+    endDrag();
+  };
+
+  return (
+    <>
+      <div className="table-tools muted tiny">
+        <span>머리글을 누르면 정렬 · 길게 눌러 끌면 열 이동</span>
+        {order.join() !== DEFAULT_ORDER.join() && <button className="link" onClick={() => setOrder(DEFAULT_ORDER)}>열 순서 초기화</button>}
+      </div>
+      <div className="table-wrap" ref={wrap}>
+        <table className={`app-table ${dragKey ? 'dragging' : ''}`}>
+          <thead>
+            <tr>
+              {cols.map((c, i) => {
+                const dir = colSort?.key === c.key ? colSort.dir : null;
+                return (
+                  <th key={c.key} data-key={c.key}
+                      className={[i === 0 && 'sticky-col', c.num && 'num', dir && 'sorted', dragKey === c.key && 'drag-src', overKey === c.key && dragKey !== c.key && 'drop-at'].filter(Boolean).join(' ')}
+                      onPointerDown={(e) => onDown(e, c.key)} onPointerMove={onMove}
+                      onPointerUp={(e) => onUp(e, c.key)} onPointerCancel={endDrag}
+                      onContextMenu={(e) => e.preventDefault()}>
+                    {c.label}<span className="sort-arrow">{dir === 'asc' ? '▲' : dir === 'desc' ? '▼' : '↕'}</span>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((a) => {
+              const al = appAlert(a, ctx.holidaySet, ctx.productLimits);
+              return (
+                <tr key={a.id} className={al ? `al-${al.level}` : ''} onClick={() => onOpen(a.id)} title={al?.text || ''}>
+                  {cols.map((c, i) => (
+                    <td key={c.key} className={[i === 0 && 'sticky-col', c.num && 'num', c.muted && 'muted'].filter(Boolean).join(' ')}>{c.cell(a, al)}</td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+export default function AppList({ ctx, list, mode, view = 'card', colSort, onSort }) {
   const [openId, setOpenId] = useState(null);
   const open = list.find((a) => a.id === openId) || ctx.apps.find((a) => a.id === openId);
   if (!list.length) return <Empty>해당하는 신청이 없습니다.</Empty>;
   if (view === 'table') {
-    const admin = mode === 'admin';
     return (
       <>
-        <div className="table-wrap">
-          <table className="app-table">
-            <thead>
-              <tr>
-                <th className="sticky-col">고객</th>
-                <th className="num">금액</th><th>상태</th><th>자서일</th><th>실행일</th><th>종류</th>
-                {admin && <th>팀</th>}
-                {admin && <th>상담사</th>}
-                <th>물건지</th><th>신청번호</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((a) => {
-                const al = appAlert(a, ctx.holidaySet, ctx.productLimits);
-                return (
-                  <tr key={a.id} className={al ? `al-${al.level}` : ''} onClick={() => setOpenId(a.id)} title={al?.text || ''}>
-                    <td className="sticky-col"><strong>{a.customer_name}</strong>{al && <span className={`dot ${al.level}`} />}</td>
-                    <td className="num">{won(a.amount)}</td>
-                    <td><StatusChip status={a.status} /></td>
-                    <td>{md(a.sign_date)}</td>
-                    <td>{md(a.exec_date)}</td>
-                    <td>{a.loan_type}</td>
-                    {admin && <td>{a.team_name}</td>}
-                    {admin && <td>{a.member_name}</td>}
-                    <td className="muted">{a.addr_bname ? `${a.addr_sigungu || ''} ${a.addr_bname}` : ''}</td>
-                    <td className="muted">{a.app_no}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <AppTable ctx={ctx} list={list} admin={mode === 'admin'} colSort={colSort} onSort={onSort || (() => {})} onOpen={setOpenId} />
         {open && <AppDetail ctx={ctx} app={open} onClose={() => setOpenId(null)} />}
       </>
     );

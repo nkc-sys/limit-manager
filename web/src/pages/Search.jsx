@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import AppList from '../components/AppList';
+import AppList, { TABLE_COLS } from '../components/AppList';
 import DateInput from '../components/DateInput';
 import { Modal, Field, MoneyInput, Segmented } from '../components/ui';
 import { short, won } from '../lib/money';
@@ -32,7 +32,9 @@ export default function Search({ ctx, scope }) {
   const [q, setQ] = useState('');
   const [f, setF] = useState(EMPTY);
   const [onlyMe, setOnlyMe] = useState(false);
-  const [sort, setSort] = useState('자서일 빠른순');
+  const [sort, setSortRaw] = useState('자서일 빠른순');
+  const [colSort, setColSort] = useState(null);         // 표 머리글 정렬 { key, dir }
+  const setSort = (v) => { setSortRaw(v); setColSort(null); };
   const [view, setViewRaw] = useState(() => { try { return localStorage.getItem('lm_view') || 'card'; } catch { return 'card'; } });
   const setView = (v) => { setViewRaw(v); try { localStorage.setItem('lm_view', v); } catch { /* 무시 */ } };
   const [open, setOpen] = useState(false);
@@ -64,6 +66,12 @@ export default function Search({ ctx, scope }) {
       return true;
     }).sort(SORTS[sort]);
   }, [base, f, q, sort, ctx.holidaySet, ctx.productLimits]);
+  const shown = useMemo(() => {
+    const c = colSort && view === 'table' && TABLE_COLS.find((x) => x.key === colSort.key);
+    if (!c) return list;
+    const k = colSort.dir === 'desc' ? -1 : 1;
+    return [...list].sort((a, b) => k * c.cmp(a, b) || SORTS[sort](a, b));
+  }, [list, colSort, view, sort]);
 
   const total = list.reduce((s, a) => s + Number(a.amount), 0);
   const byType = (t) => list.filter((a) => a.loan_type === t).reduce((s, a) => s + Number(a.amount), 0);
@@ -86,7 +94,7 @@ export default function Search({ ctx, scope }) {
     const prods = Object.fromEntries(ctx.products.map((p) => [p.id, p.name]));
     const head = ['신청번호', '팀', '상담사', '고객명', '대출종류', '상품', '금액(원)', '예약금액(원)', '자서예정일', '실행예정일',
       '상태', '물건지', '상세주소', '법정동코드', '한도풀', '일정변경횟수', '신청시각'];
-    const rows = list.map((a) => [a.app_no, a.team_name, a.member_name, a.customer_name, a.loan_type, prods[a.product_id] || '',
+    const rows = shown.map((a) => [a.app_no, a.team_name, a.member_name, a.customer_name, a.loan_type, prods[a.product_id] || '',
       a.amount, a.reserved_amount ?? a.amount, a.sign_date, a.exec_date, a.status, a.addr_jibun || a.addr_road || '',
       a.addr_detail || '', a.addr_bcode || '', pools[a.pool_id] || a.pool_id, a.reschedule_count,
       new Date(a.created_at).toLocaleString('ko-KR')]);
@@ -114,7 +122,8 @@ export default function Search({ ctx, scope }) {
 
       <div className="toolbar">
         <button className="btn" onClick={() => setOpen(true)}>필터{chips.length ? ` ${chips.length}` : ''}</button>
-        <select className="filter" value={sort} onChange={(e) => setSort(e.target.value)}>
+        <select className="filter" value={colSort && view === 'table' ? '' : sort} onChange={(e) => setSort(e.target.value)}>
+          {colSort && view === 'table' && <option value="">표 머리글 정렬 중</option>}
           {Object.keys(SORTS).map((k) => <option key={k}>{k}</option>)}
         </select>
         <div className="view-toggle" role="group" aria-label="보기 방식">
@@ -143,7 +152,8 @@ export default function Search({ ctx, scope }) {
       </div>
       <div className="muted tiny">담보 {short(byType('담보'))} · 전세 {short(byType('전세'))} · 합계 {won(total)}</div>
 
-      <AppList ctx={ctx} list={list.slice(0, limit)} mode={isMine ? 'mine' : 'admin'} view={view} />
+      <AppList ctx={ctx} list={shown.slice(0, limit)} mode={isMine ? 'mine' : 'admin'} view={view}
+               colSort={colSort} onSort={(v) => { setColSort(v); setLimit(PAGE); }} />
       {list.length > limit && (
         <button className="btn block" onClick={() => setLimit(limit + PAGE)}>
           더 보기 ({(list.length - limit).toLocaleString('ko-KR')}건 남음)

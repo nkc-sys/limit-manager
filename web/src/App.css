@@ -316,3 +316,13 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .app-table .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 5px; vertical-align: middle; background: var(--warn, #D99A1E); }
 .app-table .dot.bad { background: var(--danger); }
 .app-table .chip { font-size: 11px; }
+.table-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 2px 2px 6px; }
+.table-tools .link { color: var(--navy-700); font-size: 12px; }
+.app-table th { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; touch-action: pan-x; }
+.app-table.dragging th { touch-action: none; cursor: grabbing; }
+.app-table .sort-arrow { margin-left: 4px; font-size: 10px; color: var(--muted); opacity: .6; }
+.app-table th.sorted .sort-arrow { color: var(--navy-700); opacity: 1; }
+.app-table th.sorted { color: var(--navy-700); }
+.app-table th.drag-src { background: var(--navy-700); color: #fff; }
+.app-table th.drag-src .sort-arrow { color: #fff; }
+.app-table th.drop-at { box-shadow: inset 3px 0 0 var(--gold); }
