@@ -8,10 +8,52 @@ import { Modal, StatusChip, ErrorBox, Empty, Field, Segmented, ExecDayWarning, M
 import { addressTitle, addressDetail } from './AddressInput';
 
 // 신청 목록 + 상세 팝업(보고·일정변경·반납·이력)
-export default function AppList({ ctx, list, mode }) {
+const md = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '');
+
+export default function AppList({ ctx, list, mode, view = 'card' }) {
   const [openId, setOpenId] = useState(null);
   const open = list.find((a) => a.id === openId) || ctx.apps.find((a) => a.id === openId);
   if (!list.length) return <Empty>해당하는 신청이 없습니다.</Empty>;
+  if (view === 'table') {
+    const admin = mode === 'admin';
+    return (
+      <>
+        <div className="table-wrap">
+          <table className="app-table">
+            <thead>
+              <tr>
+                <th className="sticky-col">고객</th>
+                <th className="num">금액</th><th>상태</th><th>자서일</th><th>실행일</th><th>종류</th>
+                {admin && <th>팀</th>}
+                {admin && <th>상담사</th>}
+                <th>물건지</th><th>신청번호</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((a) => {
+                const al = appAlert(a, ctx.holidaySet, ctx.productLimits);
+                return (
+                  <tr key={a.id} className={al ? `al-${al.level}` : ''} onClick={() => setOpenId(a.id)} title={al?.text || ''}>
+                    <td className="sticky-col"><strong>{a.customer_name}</strong>{al && <span className={`dot ${al.level}`} />}</td>
+                    <td className="num">{won(a.amount)}</td>
+                    <td><StatusChip status={a.status} /></td>
+                    <td>{md(a.sign_date)}</td>
+                    <td>{md(a.exec_date)}</td>
+                    <td>{a.loan_type}</td>
+                    {admin && <td>{a.team_name}</td>}
+                    {admin && <td>{a.member_name}</td>}
+                    <td className="muted">{a.addr_bname ? `${a.addr_sigungu || ''} ${a.addr_bname}` : ''}</td>
+                    <td className="muted">{a.app_no}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {open && <AppDetail ctx={ctx} app={open} onClose={() => setOpenId(null)} />}
+      </>
+    );
+  }
   return (
     <>
       {list.map((a) => {

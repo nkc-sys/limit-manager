@@ -33,6 +33,8 @@ export default function Search({ ctx, scope }) {
   const [f, setF] = useState(EMPTY);
   const [onlyMe, setOnlyMe] = useState(false);
   const [sort, setSort] = useState('자서일 빠른순');
+  const [view, setViewRaw] = useState(() => { try { return localStorage.getItem('lm_view') || 'card'; } catch { return 'card'; } });
+  const setView = (v) => { setViewRaw(v); try { localStorage.setItem('lm_view', v); } catch { /* 무시 */ } };
   const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(PAGE);
 
@@ -115,6 +117,10 @@ export default function Search({ ctx, scope }) {
         <select className="filter" value={sort} onChange={(e) => setSort(e.target.value)}>
           {Object.keys(SORTS).map((k) => <option key={k}>{k}</option>)}
         </select>
+        <div className="view-toggle" role="group" aria-label="보기 방식">
+          <button className={view === 'card' ? 'on' : ''} onClick={() => setView('card')}>카드</button>
+          <button className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>표</button>
+        </div>
         {canWide && (
           <label className="check"><input type="checkbox" checked={onlyMe} onChange={(e) => setOnlyMe(e.target.checked)} /> 내 신청만</label>
         )}
@@ -137,7 +143,7 @@ export default function Search({ ctx, scope }) {
       </div>
       <div className="muted tiny">담보 {short(byType('담보'))} · 전세 {short(byType('전세'))} · 합계 {won(total)}</div>
 
-      <AppList ctx={ctx} list={list.slice(0, limit)} mode={isMine ? 'mine' : 'admin'} />
+      <AppList ctx={ctx} list={list.slice(0, limit)} mode={isMine ? 'mine' : 'admin'} view={view} />
       {list.length > limit && (
         <button className="btn block" onClick={() => setLimit(limit + PAGE)}>
           더 보기 ({(list.length - limit).toLocaleString('ko-KR')}건 남음)
