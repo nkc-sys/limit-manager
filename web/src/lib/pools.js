@@ -43,6 +43,7 @@ export function canUse(p, me, groupMembers) {
   if (p.level === '법인') return true;
   if (p.level === '팀') return p.team_id === me.team_id;
   if (p.level === '개인') return p.member_id === me.id;
+  if (p.level === '그룹' && p.newbie_only) return isNewbie(me, today());
   if (p.level === '그룹') return groupMembers.some((g) => g.pool_id === p.id && g.member_id === me.id);
   return false;
 }
@@ -149,4 +150,29 @@ export function nextProductCap(limits, productId, on = today()) {
   return (limits || [])
     .filter((l) => l.product_id === Number(productId) && l.effective_from > on)
     .sort((a, b) => a.effective_from.localeCompare(b.effective_from))[0] || null;
+}
+
+// 신입: 기준일에 입사 1년 미만 (DB와 같은 규칙)
+export function isNewbie(m, on) {
+  if (!m?.join_date) return false;
+  const d = new Date(`${on}T00:00:00Z`);
+  d.setUTCFullYear(d.getUTCFullYear() - 1);
+  return m.join_date > d.toISOString().slice(0, 10);
+}
+
+// 월 배정의 1인 최대한도와 이미 쓴 금액 (화면 안내용)
+export function roundCapInfo(ctx, pool, me, loanType, signDate) {
+  if (!pool?.round_id) return null;
+  const round = (ctx.rounds || []).find((r) => r.id === pool.round_id);
+  if (!round || !round.caps || !Object.keys(round.caps).length) return null;
+  const kind = isNewbie(me, signDate || today()) ? '신입' : '경력';
+  const caps = round.caps[kind] || {};
+  const periodPools = new Set(ctx.pools.filter((p) => p.round_id === round.id && p.period_no === pool.period_no).map((p) => p.id));
+  const mine = ctx.apps.filter((a) => a.member_id === me.id && periodPools.has(a.pool_id) && ['확정', '확인필요', '자서완료', '실행'].includes(a.status));
+  const usedType = mine.filter((a) => a.loan_type === loanType).reduce((s, a) => s + Number(a.amount), 0);
+  const usedAll = mine.reduce((s, a) => s + Number(a.amount), 0);
+  const capType = caps[loanType] ? Number(caps[loanType]) : null;
+  const capAll = caps['통합'] ? Number(caps['통합']) : null;
+  const left = [capType != null ? capType - usedType : null, capAll != null ? capAll - usedAll : null].filter((v) => v != null);
+  return { kind, capType, capAll, usedType, usedAll, left: left.length ? Math.max(0, Math.min(...left)) : null };
 }

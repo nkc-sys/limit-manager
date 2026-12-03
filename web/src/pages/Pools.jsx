@@ -4,12 +4,16 @@ import { supabase, errText } from '../lib/supabase';
 import { short, won } from '../lib/money';
 import { periodText, isOpen, today } from '../lib/pools';
 import { Modal, Field, MoneyInput, SaveButton, ErrorBox, Segmented, Empty } from '../components/ui';
+import AllocationWizard from '../components/AllocationWizard';
 
 export default function Pools({ ctx }) {
   const { pools } = ctx;
   const [showClosed, setShowClosed] = useState(false);
   const [create, setCreate] = useState(null); // { parent } | {}
   const [detail, setDetail] = useState(null);
+  const [wizard, setWizard] = useState(false);
+  const [openKids, setOpenKids] = useState({});
+  const [roundErr, setRoundErr] = useState('');
 
   const visible = pools.filter((p) => showClosed || isOpen(p));
   const roots = visible.filter((p) => p.level === '법인').sort((a, b) => b.start_date.localeCompare(a.start_date));
@@ -30,22 +34,59 @@ export default function Pools({ ctx }) {
             {p.per_person_cap ? ` · 개인상한 ${short(p.per_person_cap)}` : ''}
           </div>
         </div>
-        {kids(p.id).map((k) => <Node key={k.id} p={k} depth={depth + 1} />)}
+        {(() => {
+          const ks = kids(p.id);
+          // 하위가 많으면(개인풀 등) 접어서 요약만
+          const many = ks.length > 6;
+          const shown = many && !openKids[p.id] ? ks.filter((k) => k.level === '그룹') : ks;
+          const folded = ks.filter((k) => !shown.includes(k));
+          return (
+            <>
+              {shown.map((k) => <Node key={k.id} p={k} depth={depth + 1} />)}
+              {many && (
+                <button type="button" className={`tree-fold d${depth + 1}`} onClick={() => setOpenKids({ ...openKids, [p.id]: !openKids[p.id] })}>
+                  {openKids[p.id] ? '접기 ▲' : `${folded[0]?.level || '하위'}풀 ${folded.length}개 · 배정 ${short(folded.reduce((s, k) => s + Number(k.amount), 0))} · 사용 ${short(folded.reduce((s, k) => s + Number(k.used_amount), 0))} 펼치기 ▼`}
+                </button>
+              )}
+            </>
+          );
+        })()}
       </>
     );
   };
 
+  const delRound = async (r) => {
+    setRoundErr('');
+    const { error } = await supabase.rpc('delete_allocation_round', { p_round: r.id });
+    if (error) setRoundErr(errText(error)); else ctx.reload();
+  };
+  const rounds = (ctx.rounds || []).slice().sort((a, b) => b.month.localeCompare(a.month));
+
   return (
     <div className="page">
       <div className="toolbar">
-        <button className="btn primary" onClick={() => setCreate({})}>+ 법인 한도 등록</button>
+        <button className="btn primary" onClick={() => setWizard(true)}>+ 월 한도 배정</button>
+        <button className="btn" onClick={() => setCreate({})}>직접 등록</button>
         <label className="check"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 지난 한도 보기</label>
       </div>
+      {rounds.length > 0 && (
+        <section className="card compact">
+          <div className="plan-title">배정 회차</div>
+          {rounds.slice(0, 6).map((r) => (
+            <div key={r.id} className="card-row small">
+              <span>{r.name} · {r.period_type} · {r.pool_type}{Number(r.newbie_pct) ? ` · 신입 ${Number(r.newbie_pct)}%` : ''}</span>
+              <button className="btn danger" onClick={() => delRound(r)}>취소</button>
+            </div>
+          ))}
+          <ErrorBox text={roundErr} />
+        </section>
+      )}
       {!roots.length && <Empty>등록된 한도가 없습니다. 은행에서 받은 법인 한도부터 등록하세요.</Empty>}
       {roots.map((r) => (
         <section className="card tree" key={r.id}><Node p={r} depth={0} /></section>
       ))}
 
+      {wizard && <AllocationWizard ctx={ctx} onClose={() => setWizard(false)} />}
       {create && <CreatePool ctx={ctx} parent={create.parent} onClose={() => setCreate(null)} />}
       {detail && (
         <PoolDetail ctx={ctx} pool={detail} onClose={() => setDetail(null)}

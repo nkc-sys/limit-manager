@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { short, won, hangul, maskName } from '../lib/money';
-import { myPools, usable, periodText, lastDay, today, signWindow, execDayProblem, prevNextBusinessDay, productCap, nextProductCap } from '../lib/pools';
+import { myPools, usable, periodText, lastDay, today, signWindow, execDayProblem, prevNextBusinessDay, productCap, nextProductCap, roundCapInfo } from '../lib/pools';
 import { Field, MoneyInput, ErrorBox, Modal, Empty, ExecDayWarning } from '../components/ui';
 import AddressInput, { addressTitle, addressDetail } from '../components/AddressInput';
 
@@ -52,6 +52,8 @@ export default function Apply({ ctx, go }) {
   const cap = product ? productCap(ctx.productLimits, product.id, capDay) : null;
   const capNext = product ? nextProductCap(ctx.productLimits, product.id, capDay) : null;
   const overCap = amount && cap?.max_amount && amount > cap.max_amount;
+  const capInfo = pool ? roundCapInfo(ctx, pool, me, product?.loan_type || (pool.loan_type !== '통합' ? pool.loan_type : '담보'), signDate) : null;
+  const overPerson = amount && capInfo?.left != null && amount > capInfo.left;
   const over = amount && amount > avail;
   const execBad = execDayProblem(execDate, ctx.holidays);
 
@@ -118,6 +120,14 @@ export default function Apply({ ctx, go }) {
         <MoneyInput label="신청 금액" value={amount} onChange={setAmount} />
         {over && <div className="warn">신청 가능 금액({won(avail)})을 넘습니다.</div>}
         {signOutPool && <div className="warn">자서 예정일이 이 한도 기간({pool.start_date} ~ {lastDay(pool)}) 밖입니다. 한도는 자서일 기준으로 차감돼요.</div>}
+        {capInfo && (
+          <div className={overPerson ? 'warn' : 'muted tiny'}>
+            1인 한도({capInfo.kind}) — {capInfo.capType != null ? `${product?.loan_type || ''} ${short(capInfo.usedType)} / ${short(capInfo.capType)}` : ''}
+            {capInfo.capType != null && capInfo.capAll != null ? ' · ' : ''}
+            {capInfo.capAll != null ? `통합 ${short(capInfo.usedAll)} / ${short(capInfo.capAll)}` : ''}
+            {capInfo.left != null ? ` · 남은 금액 ${short(capInfo.left)}` : ''}
+          </div>
+        )}
         {overCap && <div className="warn">자서일({capDay}) 기준 1건 최대 {won(cap.max_amount)}까지 신청할 수 있습니다.</div>}
         {product && (cap?.max_amount || capNext) && (
           <div className="muted tiny">
@@ -153,7 +163,7 @@ export default function Apply({ ctx, go }) {
         {!win && productId && !execDate && <div className="muted tiny">실행 예정일을 먼저 고르면 자서 가능 기간을 알려드립니다.</div>}
 
         <ErrorBox text={err} />
-        <button className="btn primary block" disabled={busy || over || overCap || signBad || signOutPool || !!execBad} onClick={submit}>
+        <button className="btn primary block" disabled={busy || over || overCap || overPerson || signBad || signOutPool || !!execBad} onClick={submit}>
           {busy ? '신청 중…' : '신청하기'}
         </button>
         <div className="muted tiny center">신청하는 순간 한도가 확정됩니다. 자서 예정일 당일 밤 12시까지 자서 완료를 보고해 주세요.</div>

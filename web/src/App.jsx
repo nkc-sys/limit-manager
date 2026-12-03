@@ -79,7 +79,7 @@ function Main({ session }) {
     const { data: me, error: e1 } = await supabase.rpc('link_my_member');
     if (e1) { setErr(errText(e1)); return; }
     if (!me || !me.id) { setData({ me: null }); return; }
-    const [teams, members, products, pools, groupMembers, apps, holidays, violations, productLimits] = await Promise.all([
+    const [teams, members, products, pools, groupMembers, apps, holidays, violations, productLimits, rounds] = await Promise.all([
       supabase.from('teams').select('*').order('name'),
       supabase.from('members').select('*').order('name'),
       supabase.from('products').select('*').order('loan_type').order('name'),
@@ -89,14 +89,15 @@ function Main({ session }) {
       supabase.from('holidays').select('*').order('day'),
       supabase.from('violations').select('*').order('created_at', { ascending: false }).limit(500),
       supabase.from('product_amount_limits').select('*').order('effective_from'),
+      supabase.from('allocation_rounds').select('*').order('month'),
     ]);
-    const firstErr = [teams, members, products, pools, groupMembers, apps, holidays, violations, productLimits].find((r) => r.error);
+    const firstErr = [teams, members, products, pools, groupMembers, apps, holidays, violations, productLimits, rounds].find((r) => r.error);
     if (firstErr) { setErr(errText(firstErr.error)); return; }
     setErr('');
     setData({
       me, teams: teams.data, members: members.data, products: products.data,
       pools: pools.data, groupMembers: groupMembers.data, apps: apps.data,
-      violations: violations.data, productLimits: productLimits.data, holidays: holidays.data, holidaySet: new Set(holidays.data.map((h) => h.day)),
+      violations: violations.data, productLimits: productLimits.data, rounds: rounds.data, holidays: holidays.data, holidaySet: new Set(holidays.data.map((h) => h.day)),
     });
   }, []);
 
