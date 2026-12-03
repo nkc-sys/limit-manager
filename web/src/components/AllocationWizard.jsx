@@ -14,27 +14,39 @@ const POOL_TYPES = {
 function pad(n) { return String(n).padStart(2, '0'); }
 function iso(d) { return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; }
 
-// 달력 주(월~일)로 나누고 N주씩 묶음, 달 경계에서 자름
-export function makePeriods(month, type) {
-  const start = new Date(`${month}T00:00:00Z`);
-  const last = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
-  if (type === '1개월') return [{ start: iso(start), end: iso(last) }];
-  const weeks = [];
-  let s = new Date(start);
-  while (s <= last) {
-    const toSun = (7 - s.getUTCDay()) % 7;               // 일요일까지 남은 날
-    const e = new Date(s); e.setUTCDate(e.getUTCDate() + toSun);
-    const end = e > last ? last : e;
-    weeks.push({ start: iso(s), end: iso(end) });
-    s = new Date(end); s.setUTCDate(s.getUTCDate() + 1);
-  }
+const DAY = 86400000;
+const toD = (v) => new Date(`${v}T00:00:00Z`);
+const addD = (v, n) => iso(new Date(toD(v).getTime() + n * DAY));
+const monthEnd = (month) => { const d = toD(month); return iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); };
+// 기준 월 안의 첫 월요일
+export function firstMonday(month) { const d = toD(month); return addD(month, (8 - d.getUTCDay()) % 7); }
+
+// 1개월 = 1일~말일 / N주 = 시작 월요일부터 월~일 × N주 단위로 이어서 반복 (달 경계에서 자르지 않음)
+export function makePeriods(month, type, startMon, count) {
+  if (type === '1개월') return [{ start: month, end: monthEnd(month) }];
   const n = Number(type[0]);
   const out = [];
-  for (let i = 0; i < weeks.length; i += n) {
-    const g = weeks.slice(i, i + n);
-    out.push({ start: g[0].start, end: g[g.length - 1].end });
+  for (let i = 0; i < count; i++) {
+    const s = addD(startMon, i * 7 * n);
+    out.push({ start: s, end: addD(s, 7 * n - 1) });
   }
   return out;
+}
+// 시작 월요일이 기준 월 안에 있는 기간 수 (기본값)
+function defaultCount(month, type, startMon) {
+  const n = Number(type[0]) || 1; const last = monthEnd(month);
+  let c = 0; while (addD(startMon, c * 7 * n) <= last) c++;
+  return Math.max(c, 1);
+}
+// 앞 회차가 일요일에 끝났으면 그다음 월요일부터 이어서, 아니면 기준 월의 첫 월요일
+function defaultStart(month, pools) {
+  const last = monthEnd(month);
+  const ends = (pools || []).filter((p) => p.round_id && p.level === '법인' && !p.closed_at)
+    .map((p) => addD(p.end_date, 1))
+    .filter((d) => d >= addD(month, -6) && d <= last && toD(d).getUTCDay() === 1)
+    .sort();
+  return ends.length ? ends[ends.length - 1] : firstMonday(month);
+  // 1일이 월요일이 아니면 ◀로 1일이 든 주의 월요일부터 시작할 수도 있음
 }
 
 export default function AllocationWizard({ ctx, onClose }) {
@@ -52,7 +64,17 @@ export default function AllocationWizard({ ctx, onClose }) {
   const [caps, setCaps] = useState({});                 // { '경력-담보': 원, ... }
   const [err, setErr] = useState('');
 
-  const periods = useMemo(() => makePeriods(month, periodType), [month, periodType]);
+  const weekly = periodType !== '1개월';
+  const [startOv, setStartOv] = useState(null);         // 사용자가 바꾼 시작 월요일
+  const [countOv, setCountOv] = useState(null);
+  const startMon = startOv && startOv >= addD(month, -6) && startOv <= monthEnd(month) ? startOv : defaultStart(month, ctx.pools);
+  const count = countOv || defaultCount(month, periodType, startMon);
+  const periods = useMemo(() => makePeriods(month, periodType, startMon, count), [month, periodType, startMon, count]);
+  const moveStart = (w) => {
+    const v = addD(startMon, w * 7);
+    if (v < addD(month, -6) || v > monthEnd(month)) return;
+    setStartOv(v); setCountOv(null);
+  };
   const types = loanMode === '구분' ? ['담보', '전세'] : ['통합'];
   const capTypes = loanMode === '구분' ? ['담보', '전세', '통합'] : ['통합'];
   const amt = (i, t) => amounts[`${i}-${t}`] || null;
@@ -96,21 +118,41 @@ export default function AllocationWizard({ ctx, onClose }) {
       <div className="grid2">
         <Field label="기준 월">
           <div className="row-gap">
-            <select value={year} onChange={(e) => setYear(Number(e.target.value))}>{years.map((y) => <option key={y} value={y}>{y}년</option>)}</select>
-            <select value={mon} onChange={(e) => setMon(Number(e.target.value))}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}월</option>)}</select>
+            <select value={year} onChange={(e) => { setYear(Number(e.target.value)); setStartOv(null); setCountOv(null); }}>{years.map((y) => <option key={y} value={y}>{y}년</option>)}</select>
+            <select value={mon} onChange={(e) => { setMon(Number(e.target.value)); setStartOv(null); setCountOv(null); }}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}월</option>)}</select>
           </div>
         </Field>
         <Field label="이름"><input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${year}년 ${mon}월`} /></Field>
       </div>
 
       <Field label="은행 한도 구분"><Segmented options={[{ value: '구분', label: '담보·전세 따로' }, { value: '통합', label: '통합' }]} value={loanMode} onChange={setLoanMode} /></Field>
-      <Field label="기간유형"><Segmented options={PERIOD_TYPES} value={periodType} onChange={setPeriodType} /></Field>
+      <Field label="기간유형"><Segmented options={PERIOD_TYPES} value={periodType} onChange={(v) => { setPeriodType(v); setCountOv(null); setAmounts({}); }} /></Field>
+      {weekly && (
+        <div className="grid2">
+          <Field label="시작 주 (월요일)">
+            <div className="row-gap">
+              <button type="button" className="btn" onClick={() => moveStart(-1)}>◀</button>
+              <strong style={{ flex: 1, textAlign: 'center' }}>{startMon.slice(5).replace('-', '/')}(월)</strong>
+              <button type="button" className="btn" onClick={() => moveStart(1)}>▶</button>
+            </div>
+          </Field>
+          <Field label="기간 수">
+            <div className="row-gap">
+              <button type="button" className="btn" onClick={() => setCountOv(Math.max(1, count - 1))}>−</button>
+              <strong style={{ flex: 1, textAlign: 'center' }}>{count}개</strong>
+              <button type="button" className="btn" onClick={() => setCountOv(Math.min(10, count + 1))}>+</button>
+            </div>
+          </Field>
+        </div>
+      )}
 
       <h4 className="sub-title">기간별 법인 한도</h4>
-      <div className="muted tiny">달력 주(월~일) 기준으로 나누고, 달이 바뀌는 곳에서 자릅니다.</div>
+      <div className="muted tiny">{weekly
+        ? `월요일~일요일 ${periodType} 단위로 달과 상관없이 이어집니다. 앞 회차가 일요일에 끝났으면 다음 월요일부터 자동으로 이어 붙입니다.`
+        : '1일부터 말일까지 한 기간입니다.'}</div>
       {periods.map((p, i) => (
         <div key={p.start} className="period-box">
-          <div className="plan-title">{periods.length > 1 ? `${i + 1}기간 · ` : ''}{p.start.slice(5).replace('-', '/')} ~ {p.end.slice(5).replace('-', '/')}</div>
+          <div className="plan-title">{periods.length > 1 ? `${i + 1}기간 · ` : ''}{p.start.slice(5).replace('-', '/')}{weekly ? '(월)' : ''} ~ {p.end.slice(5).replace('-', '/')}{weekly ? '(일)' : ''}</div>
           {types.map((t) => (
             <MoneyInput key={t} label={`${t} 한도`} value={amt(i, t)}
                         onChange={(v) => setAmounts({ ...amounts, [`${i}-${t}`]: v })} />
