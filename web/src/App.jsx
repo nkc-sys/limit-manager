@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase, errText } from './lib/supabase';
 import Home from './pages/Home';
 import Apply from './pages/Apply';
-import { MyApps, Board } from './pages/Lists';
+import { Board } from './pages/Lists';
+import Search from './pages/Search';
 import { appAlert } from './lib/pools';
 import Pools from './pages/Pools';
 import Members from './pages/Members';
@@ -13,7 +14,8 @@ import './App.css';
 const TABS = [
   { key: 'home', label: '홈', icon: '⌂' },
   { key: 'apply', label: '신청', icon: '＋' },
-  { key: 'mine', label: '내 신청', icon: '☰' },
+  { key: 'mine', label: '내 신청', icon: '☰', only: ['counselor'] },
+  { key: 'search', label: '조회', icon: '⌕', only: ['admin', 'leader', 'viewer'] },
   { key: 'approve', label: '관리', icon: '✓', admin: true },
   { key: 'pools', label: '한도풀', icon: '◎', admin: true },
   { key: 'records', label: '기록', icon: '◷' },
@@ -112,7 +114,7 @@ function Main({ session }) {
   }
 
   const isAdmin = data.me.role === 'admin';
-  const tabs = TABS.filter((t) => !t.admin || isAdmin);
+  const tabs = TABS.filter((t) => (!t.admin || isAdmin) && (!t.only || t.only.includes(data.me.role)));
   const ctx = {
     ...data,
     reload: load,
@@ -121,10 +123,14 @@ function Main({ session }) {
   const hs = new Set(data.holidays.map((h) => h.day));
   const waiting = data.apps.filter((a) => appAlert(a, hs, data.productLimits)?.level === 'bad').length;
 
+  // '내 신청' 탭이 없는 권한(센터장 등)은 조회 화면으로
+  const go = (k) => setTab(k === 'mine' && !tabs.some((t) => t.key === 'mine') ? 'search' : k);
+
   const pages = {
-    home: <Home ctx={ctx} go={setTab} />,
-    apply: <Apply ctx={ctx} go={setTab} />,
-    mine: <MyApps ctx={ctx} />,
+    home: <Home ctx={ctx} go={go} />,
+    apply: <Apply ctx={ctx} go={go} />,
+    mine: <Search ctx={ctx} scope="mine" />,
+    search: <Search ctx={ctx} scope="all" />,
     approve: <Board ctx={ctx} />,
     pools: <Pools ctx={ctx} />,
     members: <Members ctx={ctx} />,

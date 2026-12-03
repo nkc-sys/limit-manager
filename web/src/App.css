@@ -277,3 +277,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .plan-row .tiny { flex-basis: 100%; }
 .plan-row.swap { color: #9A6B12; }
 .plan-row.bad { color: var(--danger); }
+
+/* 조회 */
+.search-bar { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0 6px 0 12px; color: var(--muted); }
+.search-bar input { border: 0; height: 46px; padding: 0; outline: none; }
+.search-bar input:focus { outline: none; }
+.filter-chip { border: 1px solid var(--navy-700); background: var(--navy-100); color: var(--navy-700); cursor: pointer; font-weight: 500; }
+.filter-chip.clear { border-color: var(--line); background: #fff; color: var(--muted); }
+.segmented.status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.segmented.status-grid button { min-width: 0; padding: 0 4px; }

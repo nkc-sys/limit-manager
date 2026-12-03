@@ -35,7 +35,6 @@ export function Board({ ctx }) {
     '오늘 자서': (a) => a.status === '확정' && a.sign_date === t,
     '실행 미보고': isExecLate,
     진행중: (a) => ['확정', '확인필요', '자서완료'].includes(a.status),
-    전체: () => true,
   };
   const count = (k) => ctx.apps.filter(filters[k]).length;
   const holding = ctx.apps.filter(filters['진행중']);
