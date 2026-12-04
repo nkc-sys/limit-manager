@@ -65,7 +65,7 @@ export default function Pools({ ctx }) {
   return (
     <div className="page">
       <div className="toolbar">
-        <button className="btn primary" onClick={() => setWizard(true)}>+ 월 한도 배정</button>
+        <button className="btn primary" onClick={() => setWizard(true)}>+ 한도 등록</button>
         <button className="btn" onClick={() => setCreate({})}>직접 등록</button>
         <label className="check"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 지난 한도 보기</label>
       </div>

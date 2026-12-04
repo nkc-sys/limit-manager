@@ -3,7 +3,7 @@ import { supabase, errText } from '../lib/supabase';
 import { short, won } from '../lib/money';
 import { Modal, Field, MoneyInput, Segmented, ErrorBox, SaveButton } from './ui';
 
-// 월 한도 배정: 기준 월 · 대출종류 · 기간유형 · 기간별 금액 · 풀유형 · 신입 비율 · 1인 최대한도
+// 한도 등록: 기준 월 · 대출종류 · 기간유형 · 기간별 금액 · 풀유형 · 신입 비율 · 1인 최대한도
 const PERIOD_TYPES = ['1개월', '1주', '2주', '3주', '4주'];
 const POOL_TYPES = {
   법인풀: '법인 전체가 선착순으로 함께 씁니다.',
@@ -112,7 +112,7 @@ export default function AllocationWizard({ ctx, onClose }) {
 
   const years = [now.getFullYear(), now.getFullYear() + 1];
   return (
-    <Modal title="월 한도 배정" onClose={onClose}
+    <Modal title="한도 등록" onClose={onClose}
            footer={<><button className="btn" onClick={onClose}>닫기</button>
              <SaveButton label="배정 만들기" doneLabel="✓ 배정 완료" onSave={save} onDone={onClose} /></>}>
       <div className="grid2">
