@@ -2,7 +2,7 @@ import { useState } from 'react';
 import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { short, won } from '../lib/money';
-import { periodText, isOpen, today } from '../lib/pools';
+import { periodText, isOpen, today, isNewbie } from '../lib/pools';
 import { Modal, Field, MoneyInput, SaveButton, ErrorBox, Segmented, Empty } from '../components/ui';
 import AllocationWizard from '../components/AllocationWizard';
 
@@ -186,6 +186,12 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
   const [confirmClose, setConfirmClose] = useState(false);
   const inGroup = new Set(groupMembers.filter((g) => g.pool_id === pool.id).map((g) => g.member_id));
   const [picked, setPicked] = useState(inGroup);
+  const [kw, setKw] = useState('');
+  const [onlyPicked, setOnlyPicked] = useState(false);
+  const active = members.filter((m) => m.status !== '퇴사');
+  const pickable = active.filter((m) => (!onlyPicked || picked.has(m.id))
+    && (!kw.trim() || `${m.name}${ctx.teamName(m.team_id) || ''}`.includes(kw.trim())));
+  const newbies = active.filter((m) => m.status === '재직' && m.role !== 'viewer' && isNewbie(m, today()));
   const holding = apps.filter((a) => a.pool_id === pool.id && ['확정', '확인필요', '자서완료', '실행'].includes(a.status));
 
   const saveGroup = async () => {
@@ -225,11 +231,26 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
       </dl>
       <div className="muted small">이 한도로 직접 들어온 신청 {holding.length}건</div>
 
-      {pool.level === '그룹' && (
+      {pool.level === '그룹' && pool.newbie_only && (
+        <>
+          <h4 className="sub-title">대상자: 신입 자동 ({newbies.length}명)</h4>
+          <div className="muted tiny">신입 전용 풀은 명단을 따로 지정하지 않습니다. 신청할 때 자서일 기준 입사 1년 미만이면 자동으로 쓸 수 있어요. 아래는 오늘 기준 신입입니다.</div>
+          <div className="pick-list">
+            {newbies.length ? newbies.map((m) => (
+              <div key={m.id} className="check">{m.name} <span className="muted tiny">{ctx.teamName(m.team_id)} · 입사 {m.join_date}</span></div>
+            )) : <div className="check muted">오늘 기준 신입이 없습니다.</div>}
+          </div>
+        </>
+      )}
+      {pool.level === '그룹' && !pool.newbie_only && (
         <>
           <h4 className="sub-title">그룹 대상자 ({picked.size}명)</h4>
+          <div className="row-gap">
+            <input value={kw} onChange={(e) => setKw(e.target.value)} placeholder="이름·팀 검색" />
+            <label className="check" style={{ whiteSpace: 'nowrap' }}><input type="checkbox" checked={onlyPicked} onChange={(e) => setOnlyPicked(e.target.checked)} /> 선택만</label>
+          </div>
           <div className="pick-list">
-            {members.filter((m) => m.status !== '퇴사').map((m) => (
+            {pickable.map((m) => (
               <label key={m.id} className="check">
                 <input type="checkbox" checked={picked.has(m.id)}
                        onChange={(e) => {
@@ -240,6 +261,7 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
                 {m.name} <span className="muted tiny">{ctx.teamName(m.team_id)} · 입사 {m.join_date || '-'}</span>
               </label>
             ))}
+            {!pickable.length && <div className="check muted">해당하는 사람이 없습니다.</div>}
           </div>
           <SaveButton onSave={saveGroup} className="block" />
         </>
