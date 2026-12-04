@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
 import { short, won, hangul, maskName } from '../lib/money';
-import { myPools, usable, periodText, lastDay, today, signWindow, execDayProblem, prevNextBusinessDay, productCap, nextProductCap, roundCapInfo } from '../lib/pools';
+import { myPools, usable, periodText, lastDay, today, signWindow, execDayProblem, prevNextBusinessDay, productCap, nextProductCap, roundCapInfo, isNewbie } from '../lib/pools';
 import { Field, MoneyInput, ErrorBox, Modal, Empty, ExecDayWarning } from '../components/ui';
 import AddressInput, { addressTitle, addressDetail } from '../components/AddressInput';
 
@@ -37,10 +37,15 @@ export default function Apply({ ctx, go }) {
   const signMax = minOf(win?.to);
   const covers = (p, d) => d >= p.start_date && d <= lastDay(p);
   const signOutPool = signDate && pool && !covers(pool, signDate);
+  // 신입풀: 오늘은 신입이어도 자서일에 입사 1년이 지나면 못 씀
+  const newbieOk = (p, d) => !p.newbie_only || isNewbie(me, d);
+  // 신입으로 자서할 수 있는 마지막 날 = 입사 1주년 전날
+  const newbieLast = me.join_date ? (() => { const d = new Date(`${me.join_date}T00:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() + 1); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })() : '-';
+  const newbieBad = signDate && pool && !newbieOk(pool, signDate);
   // 자서일을 고르면 그 날짜가 속한 한도로 자동 선택 (같은 단계 우선)
   useEffect(() => {
-    if (!signDate || (pool && covers(pool, signDate))) return;
-    const cand = list.filter((p) => covers(p, signDate) && (!product || p.loan_type === '통합' || p.loan_type === product.loan_type));
+    if (!signDate || (pool && covers(pool, signDate) && newbieOk(pool, signDate))) return;
+    const cand = list.filter((p) => covers(p, signDate) && newbieOk(p, signDate) && (!product || p.loan_type === '통합' || p.loan_type === product.loan_type));
     // 같은 단계 우선, 그다음 기간이 짧은(주간 등) 한도 우선
     const span = (p) => new Date(lastDay(p)) - new Date(p.start_date);
     cand.sort((a, b) => (a.level === pool?.level ? 0 : 1) - (b.level === pool?.level ? 0 : 1) || span(a) - span(b));
@@ -67,6 +72,7 @@ export default function Apply({ ctx, go }) {
     if (!address.detail?.trim()) return setErr('물건지 상세주소(동·호수)를 입력해 주세요.');
     if (!signDate || !execDate) return setErr('실행 예정일과 자서 예정일을 입력해 주세요.');
     if (execBad) return setErr(`실행 예정일은 영업일이어야 합니다 (${execBad}).`);
+    if (newbieBad) return setErr(`자서 예정일(${signDate})에는 입사 1년이 지나 신입 한도를 쓸 수 없습니다. 다른 한도를 골라 주세요.`);
     if (signOutPool) return setErr(`한도는 자서일 기준으로 차감됩니다. 자서 예정일이 [${pool.name}] 기간(${pool.start_date} ~ ${lastDay(pool)}) 안이어야 합니다.`);
     if (signBad) return setErr(`자서 예정일은 ${win.from || ''} ~ ${win.to} 사이여야 합니다.`);
     setBusy(true);
@@ -119,6 +125,7 @@ export default function Apply({ ctx, go }) {
 
         <MoneyInput label="신청 금액" value={amount} onChange={setAmount} />
         {over && <div className="warn">신청 가능 금액({won(avail)})을 넘습니다.</div>}
+        {newbieBad && <div className="warn">신입 한도는 입사 1년이 되기 전날({newbieLast})까지 자서하는 건만 쓸 수 있어요. 자서 예정일이 그 뒤라 이 한도로는 신청할 수 없습니다.</div>}
         {signOutPool && <div className="warn">자서 예정일이 이 한도 기간({pool.start_date} ~ {lastDay(pool)}) 밖입니다. 한도는 자서일 기준으로 차감돼요.</div>}
         {capInfo && (
           <div className={overPerson ? 'warn' : 'muted tiny'}>
@@ -163,7 +170,7 @@ export default function Apply({ ctx, go }) {
         {!win && productId && !execDate && <div className="muted tiny">실행 예정일을 먼저 고르면 자서 가능 기간을 알려드립니다.</div>}
 
         <ErrorBox text={err} />
-        <button className="btn primary block" disabled={busy || over || overCap || overPerson || signBad || signOutPool || !!execBad} onClick={submit}>
+        <button className="btn primary block" disabled={busy || over || overCap || overPerson || signBad || signOutPool || newbieBad || !!execBad} onClick={submit}>
           {busy ? '신청 중…' : '신청하기'}
         </button>
         <div className="muted tiny center">신청하는 순간 한도가 확정됩니다. 자서 예정일 당일 밤 12시까지 자서 완료를 보고해 주세요.</div>
