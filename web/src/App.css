@@ -331,3 +331,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--navy-500); 
 .app-table th.drag-src .sort-arrow { color: #fff; }
 .app-table th.drop-at { box-shadow: inset 3px 0 0 var(--gold); }
 .tnum { font-variant-numeric: tabular-nums; }
+
+.chip.released { background: #EEF0F4; color: #5B6478; font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pool-hist { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
+.pool-hist li { position: relative; padding: 4px 0 10px 14px; }
+.pool-hist li::before { content: ''; position: absolute; left: -6px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--navy-700); }

@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { supabase, errText } from '../lib/supabase';
 import { short, won } from '../lib/money';
 import { Modal, Field, MoneyInput, Segmented, ErrorBox, SaveButton } from './ui';
+import { isNewbie } from '../lib/pools';
 
 // 한도 등록: 기준 월 · 대출종류 · 기간유형 · 기간별 금액 · 풀유형 · 신입 비율 · 1인 최대한도
 const PERIOD_TYPES = ['1개월', '1주', '2주', '3주', '4주'];
 const POOL_TYPES = {
-  법인풀: '법인 전체가 선착순으로 함께 씁니다.',
-  팀풀: '팀 인원수에 비례해 팀별로 나눠 줍니다.',
-  개인풀: '재직 상담사 1인당 같은 금액으로 나눠 줍니다.',
+  법인풀: '경력 몫은 경력 상담사 전체가 선착순으로 함께 씁니다.',
+  팀풀: '경력 몫을 팀별 경력 인원수에 비례해 나눠 줍니다. 팀 안에서는 선착순입니다.',
+  개인풀: '경력 몫을 경력 상담사 1인당 같은 금액으로 나눠 줍니다.',
 };
 
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -81,9 +82,13 @@ export default function AllocationWizard({ ctx, onClose }) {
   const pct = Math.max(0, Math.min(99, Number(newbiePct) || 0));
 
   // 미리보기용 인원
+  // 경력·신입 인원은 각 기간 시작일 기준 (서버도 같은 기준)
   const active = ctx.members.filter((m) => m.status === '재직' && m.role !== 'viewer');
-  const teamCounts = ctx.teams.map((t) => ({ ...t, n: active.filter((m) => m.team_id === t.id).length })).filter((t) => t.n > 0);
-  const teamTotal = teamCounts.reduce((s, t) => s + t.n, 0);
+  const countsAt = (d) => {
+    const car = active.filter((m) => !isNewbie(m, d));
+    const teams = ctx.teams.map((t) => ({ ...t, n: car.filter((m) => m.team_id === t.id).length })).filter((t) => t.n > 0);
+    return { car: car.length, nb: active.length - car.length, teams };
+  };
   const floor10k = (v) => Math.floor(v / 10000) * 10000;
   const total = periods.reduce((s, _, i) => s + types.reduce((a, t) => a + (amt(i, t) || 0), 0), 0);
 
@@ -163,9 +168,16 @@ export default function AllocationWizard({ ctx, onClose }) {
       <h4 className="sub-title">풀유형</h4>
       <Segmented options={Object.keys(POOL_TYPES)} value={poolType} onChange={setPoolType} />
       <div className="muted tiny">{POOL_TYPES[poolType]}</div>
-      <Field label="신입 몫 (%)" hint="각 기간 법인 한도 중 이 비율은 신입(자서일 기준 입사 1년 미만)만 씁니다. 0이면 신입풀 없음.">
-        <input inputMode="numeric" value={newbiePct} onChange={(e) => setNewbiePct(e.target.value.replace(/[^\d.]/g, ''))} />
-      </Field>
+      <h4 className="sub-title">경력·신입 배정 비율</h4>
+      <div className="grid2">
+        <Field label="경력 (%)">
+          <input inputMode="numeric" value={String(100 - pct)} onChange={(e) => { const v = Number(e.target.value.replace(/[^\d]/g, '')) || 0; setNewbiePct(String(Math.max(0, Math.min(99, 100 - Math.min(v, 100))))); }} />
+        </Field>
+        <Field label="신입 (%)">
+          <input inputMode="numeric" value={newbiePct} onChange={(e) => setNewbiePct(e.target.value.replace(/[^\d.]/g, ''))} />
+        </Field>
+      </div>
+      <div className="muted tiny">법인 한도를 경력 그룹과 신입 그룹으로 나눕니다. 신입(자서일 기준 입사 1년 미만)은 신입 그룹만, 경력은 경력 그룹만 씁니다. 기간 시작일에 신입이 없으면 신입 그룹 없이 경력이 100%입니다.</div>
 
       <h4 className="sub-title">1인당 기간별 최대한도</h4>
       <div className="muted tiny">한 기간 안에서 한 사람이 신청할 수 있는 최대 금액입니다. 비우면 제한 없음.{loanMode === '구분' ? ' 통합은 담보+전세 합계입니다.' : ''}</div>
@@ -185,19 +197,20 @@ export default function AllocationWizard({ ctx, onClose }) {
           {periods.length}개 기간 · 법인 한도 합계 <strong>{won(total)}</strong><br />
           {periods.map((p, i) => types.filter((t) => amt(i, t)).map((t) => {
             const a = amt(i, t);
-            const nb = floor10k(a * pct / 100);
+            const c = countsAt(p.start);
+            const nb = c.nb > 0 ? floor10k(a * pct / 100) : 0;
             const rest = a - nb;
             return (
               <span key={`${i}-${t}`} className="tiny" style={{ display: 'block' }}>
-                {periods.length > 1 ? `${i + 1}기간 ` : ''}{t} {short(a)} → {nb ? `신입 ${short(nb)} · ` : ''}
-                {poolType === '법인풀' && `공용 ${short(rest)}`}
-                {poolType === '팀풀' && `팀 ${teamCounts.length}개 (1인당 약 ${short(floor10k(rest / Math.max(teamTotal, 1)))})`}
-                {poolType === '개인풀' && `개인 ${active.length}명 × ${short(floor10k(rest / Math.max(active.length, 1)))}`}
+                {periods.length > 1 ? `${i + 1}기간 ` : ''}{t} {short(a)} → 신입 {nb ? `${short(nb)}(${c.nb}명)` : '없음'} · 경력 {short(rest)}({c.car}명)
+                {poolType === '팀풀' && ` → 팀 ${c.teams.length}개 (1인당 약 ${short(floor10k(rest / Math.max(c.car, 1)))})`}
+                {poolType === '개인풀' && ` → 1인 ${short(floor10k(rest / Math.max(c.car, 1)))}`}
               </span>
             );
           }))}
         </span>
       </div>
+      <div className="muted tiny">경력·신입 그룹과 그 아래 팀·개인 한도에서 쓰지 않은 금액은 각 기간 마감 전날 오후 3시(그날이 휴일이면 그 전 영업일 오후 3시)에 법인으로 자동 반납되어, 경력·신입 구분 없이 법인 전체가 선착순으로 씁니다.</div>
       <ErrorBox text={err} />
     </Modal>
   );

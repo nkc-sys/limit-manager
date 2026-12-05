@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import DateInput from '../components/DateInput';
 import { supabase, errText } from '../lib/supabase';
-import { short, won } from '../lib/money';
-import { periodText, isOpen, today, isNewbie } from '../lib/pools';
+import { short, won, dateTimeSec } from '../lib/money';
+import { periodText, isOpen, today, isNewbie, isReleased } from '../lib/pools';
 import { Modal, Field, MoneyInput, SaveButton, ErrorBox, Segmented, Empty } from '../components/ui';
 import AllocationWizard from '../components/AllocationWizard';
 
@@ -26,12 +26,15 @@ export default function Pools({ ctx }) {
         <div className={`tree-node d${depth}`} onClick={() => setDetail(p)}>
           <div className="card-row">
             <div className="pool-name"><span className={`lv lv-${p.level}`}>{p.level}</span>{p.name}</div>
-            <strong>{short(p.remaining_amount)}</strong>
+            {isReleased(p) ? <span className="chip released">법인 반납</span> : <strong>{short(p.remaining_amount)}</strong>}
           </div>
           <div className="bar thin"><div style={{ width: `${pct}%` }} /></div>
           <div className="muted tiny">
             {p.id} · {periodText(p)} · {p.loan_type} · 배정 {short(p.amount)} · 사용 {short(p.used_amount)}
             {p.per_person_cap ? ` · 개인상한 ${short(p.per_person_cap)}` : ''}
+            {p.common_amount != null && ` · 공용 몫 ${short(Math.max(0, Number(p.common_amount)))}`}
+            {isReleased(p) && ` · ${hm(p.released_at)} 반납 ${short(p.released_amount || 0)}`}
+            {!isReleased(p) && p.release_at && ` · 반납 예정 ${hm(p.release_at)}`}
           </div>
         </div>
         {(() => {
@@ -179,6 +182,45 @@ function CreatePool({ ctx, parent, onClose }) {
   );
 }
 
+// 5/14 15:00 형식
+const hm = (ts) => { const t = dateTimeSec(ts); return t ? `${Number(t.slice(5, 7))}/${Number(t.slice(8, 10))} ${t.slice(11, 16)}` : ''; };
+
+// 한도 변경 이력 (변경 기록에서 이 한도에 관한 것만 시간순으로 쌓아 보여 줌)
+function PoolHistory({ pool }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    supabase.from('audit_log').select('id, action, actor_name, old_data, new_data, changed_at')
+      .eq('table_name', 'limit_pools').eq('row_key', pool.id).order('changed_at', { ascending: true })
+      .then(({ data }) => { if (alive) setRows(data || []); });
+    return () => { alive = false; };
+  }, [pool.id, pool.amount, pool.released_at, pool.closed_at]);
+  if (!rows) return <div className="muted tiny">불러오는 중…</div>;
+  const items = [];
+  rows.forEach((r) => {
+    const o = r.old_data || {}; const n = r.new_data || {};
+    if (r.action === 'INSERT') items.push({ r, what: '등록', text: won(n.amount) });
+    if (r.action === 'UPDATE') {
+      if (String(o.amount) !== String(n.amount)) items.push({ r, what: '한도 조정', text: `${won(o.amount)} → ${won(n.amount)}` });
+      if (!o.released_at && n.released_at) items.push({ r, what: '법인 반납', text: `남은 ${won(n.released_amount || 0)}` });
+      if (!o.closed_at && n.closed_at) items.push({ r, what: '조기 종료', text: `${n.closed_at}부터` });
+      if (o.closed_at && !n.closed_at) items.push({ r, what: '종료 취소', text: '' });
+    }
+  });
+  if (!items.length) return <div className="muted tiny">변경 기록이 없습니다.</div>;
+  return (
+    <ol className="pool-hist">
+      {items.map((it, i) => (
+        <li key={`${it.r.id}-${i}`}>
+          <span className="tnum muted tiny">{dateTimeSec(it.r.changed_at)}</span>
+          <div><strong>{it.what}</strong> {it.text}</div>
+          <span className="muted tiny">{it.r.actor_name || ''}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function PoolDetail({ ctx, pool, onClose, onAddChild }) {
   const { members, groupMembers, apps } = ctx;
   const [err, setErr] = useState('');
@@ -226,10 +268,17 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
         <dt>배정</dt><dd>{won(pool.amount)}</dd>
         <dt>사용</dt><dd>{won(pool.used_amount)}</dd>
         <dt>잔여</dt><dd><strong>{won(pool.remaining_amount)}</strong></dd>
+        {pool.common_amount != null && <><dt>공용 몫</dt><dd>{won(Math.max(0, Number(pool.common_amount)))}</dd></>}
+        {pool.career_only && <><dt>대상</dt><dd>경력 (자서일 기준 입사 1년 이상)</dd></>}
+        {isReleased(pool) && <><dt>법인 반납</dt><dd>{dateTimeSec(pool.released_at)} · {won(pool.released_amount || 0)}</dd></>}
+        {!isReleased(pool) && pool.release_at && <><dt>반납 예정</dt><dd>{dateTimeSec(pool.release_at).slice(0, 16)}</dd></>}
         <dt>배분 / 상한</dt><dd>{pool.allocation}{pool.per_person_cap ? ` · ${won(pool.per_person_cap)}` : ''}</dd>
         {pool.memo && <><dt>메모</dt><dd>{pool.memo}</dd></>}
       </dl>
       <div className="muted small">이 한도로 직접 들어온 신청 {holding.length}건</div>
+
+      <h4 className="sub-title">한도 변경 이력</h4>
+      <PoolHistory pool={pool} />
 
       {pool.level === '그룹' && pool.newbie_only && (
         <>
@@ -242,7 +291,13 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
           </div>
         </>
       )}
-      {pool.level === '그룹' && !pool.newbie_only && (
+      {pool.level === '그룹' && pool.career_only && (
+        <>
+          <h4 className="sub-title">대상자: 경력 자동 ({active.length - newbies.length}명)</h4>
+          <div className="muted tiny">경력 그룹은 명단을 따로 지정하지 않습니다. 자서일 기준 입사 1년 이상이면 자동으로 쓸 수 있어요. 팀풀·개인풀은 이 그룹 아래에 있습니다.</div>
+        </>
+      )}
+      {pool.level === '그룹' && !pool.newbie_only && !pool.career_only && (
         <>
           <h4 className="sub-title">그룹 대상자 ({picked.size}명)</h4>
           <div className="row-gap">

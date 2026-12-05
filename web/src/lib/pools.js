@@ -32,18 +32,32 @@ export function chain(pools, id) {
 }
 
 // 이 풀로 신청할 수 있는 금액 = 자신과 상위 풀 잔여 중 가장 작은 값
+//  하위로 나눠 준 풀은 '공용 몫'(나눠 주고 남은 금액, 반납분 포함)까지만
 export function usable(pools, id) {
   const c = chain(pools, id);
   if (!c.length) return 0;
-  return Math.max(0, Math.min(...c.map((p) => Number(p.remaining_amount))));
+  const vals = c.map((p) => Number(p.remaining_amount));
+  if (c[0].common_amount != null) vals.push(Number(c[0].common_amount));
+  return Math.max(0, Math.min(...vals));
 }
 
-export function canUse(p, me, groupMembers) {
+// 법인으로 반납된 하위 풀
+export const isReleased = (p) => !!p?.released_at && p.level !== '법인';
+
+// 경력·신입 구분: 자신과 상위 풀 중 하나라도 신입 전용/경력 전용이면 그 날짜 기준으로 판단
+export function careerOk(pools, p, me, on) {
+  return chain(pools, p.id).every((x) => (!x.newbie_only || isNewbie(me, on)) && (!x.career_only || !isNewbie(me, on)));
+}
+
+export function canUse(p, me, groupMembers, pools) {
   if (!me) return false;
+  if (isReleased(p)) return false;
+  // 기간 중 어느 날이든 자격이 생기면 목록에 보임 (실제 판단은 자서일 기준)
+  if (pools && !careerOk(pools, p, me, today()) && !careerOk(pools, p, me, p.end_date)) return false;
   if (p.level === '법인') return true;
   if (p.level === '팀') return p.team_id === me.team_id;
   if (p.level === '개인') return p.member_id === me.id;
-  if (p.level === '그룹' && p.newbie_only) return isNewbie(me, today());
+  if (p.level === '그룹' && (p.newbie_only || p.career_only)) return true;  // 위 careerOk 로 판단
   if (p.level === '그룹') return groupMembers.some((g) => g.pool_id === p.id && g.member_id === me.id);
   return false;
 }
@@ -53,7 +67,7 @@ export function canUse(p, me, groupMembers) {
 export function myPools(pools, me, groupMembers) {
   const order = { 개인: 0, 그룹: 1, 팀: 2, 법인: 3 };
   return pools
-    .filter((p) => isOpen(p) && canUse(p, me, groupMembers))
+    .filter((p) => isOpen(p) && canUse(p, me, groupMembers, pools))
     .sort((a, b) => order[a.level] - order[b.level] || a.start_date.localeCompare(b.start_date));
 }
 
