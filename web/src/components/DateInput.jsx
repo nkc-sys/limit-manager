@@ -3,7 +3,7 @@ import { Modal } from './ui';
 
 // 날짜 입력: 누르면 라운드 팝업 달력
 //  · 토·일·공휴일 숫자는 빨간색, 공휴일·명절은 이름도 표시
-//  · min ~ max 밖의 날짜는 흐리게 표시하고 고를 수 없음
+//  · min ~ max 밖의 날짜, allow(날짜)가 false인 날짜는 흐리게 표시하고 고를 수 없음
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -26,7 +26,7 @@ export function dateLabel(s) {
   return `${s.replaceAll('-', '.')} (${WD[dow(s)]})`;
 }
 
-export default function DateInput({ value, onChange, min, max, holidays = [], placeholder = '날짜 선택', title = '날짜 선택', openAt, highlight, note }) {
+export default function DateInput({ value, onChange, min, max, holidays = [], placeholder = '날짜 선택', title = '날짜 선택', openAt, highlight, note, allow }) {
   const [open, setOpen] = useState(false);
   const hol = useMemo(() => Object.fromEntries(holidays.map((h) => [h.day, h.name])), [holidays]);
   const off = value && (dow(value) === 0 || dow(value) === 6 || hol[value]);
@@ -41,7 +41,7 @@ export default function DateInput({ value, onChange, min, max, holidays = [], pl
         </svg>
       </button>
       {open && (
-        <Calendar value={value} min={min} max={max} hol={hol} title={title} openAt={openAt} highlight={highlight} note={note}
+        <Calendar value={value} min={min} max={max} hol={hol} title={title} openAt={openAt} highlight={highlight} note={note} allow={allow}
                   onClose={() => setOpen(false)}
                   onPick={(d) => { onChange(d); setOpen(false); }} />
       )}
@@ -49,7 +49,7 @@ export default function DateInput({ value, onChange, min, max, holidays = [], pl
   );
 }
 
-function Calendar({ value, min, max, hol, title, openAt, highlight, note, onClose, onPick }) {
+function Calendar({ value, min, max, hol, title, openAt, highlight, note, allow, onClose, onPick }) {
   const base = value || openAt || (min && min > todayStr() ? min : todayStr());
   const [y, setY] = useState(Number(base.slice(0, 4)));
   const [m, setM] = useState(Number(base.slice(5, 7)) - 1);
@@ -89,7 +89,7 @@ function Calendar({ value, min, max, hol, title, openAt, highlight, note, onClos
           if (!d) return <div key={i} className="cal-cell blank" />;
           const s = ymd(y, m, d);
           const red = i % 7 === 0 || i % 7 === 6 || hol[s];
-          const disabled = (min && s < min) || (max && s > max);
+          const disabled = (min && s < min) || (max && s > max) || (allow && !allow(s));
           return (
             <button type="button" key={i} disabled={disabled}
                     className={`cal-cell ${red ? 'red' : ''} ${s === value ? 'sel' : ''} ${s === t ? 'today' : ''} ${highlight && !disabled ? 'in' : ''}`}

@@ -30,7 +30,9 @@ export default function Pools({ ctx }) {
           </div>
           <div className="bar thin"><div style={{ width: `${pct}%` }} /></div>
           <div className="muted tiny">
-            {p.id} · {periodText(p)} · {p.loan_type} · 배정 {short(p.amount)} · 사용 {short(p.used_amount)}
+            {p.id} · {periodText(p)} · {p.loan_type} · 배정 {p.initial_amount != null && Number(p.initial_amount) !== Number(p.amount)
+              ? <b className="adj">{short(p.initial_amount)} → {short(p.amount)} ({hm(p.adjusted_at).split(' ')[0]} 조정)</b>
+              : short(p.amount)} · 사용 {short(p.used_amount)}
             {p.per_person_cap ? ` · 개인상한 ${short(p.per_person_cap)}` : ''}
             {p.common_amount != null && ` · 공용 몫 ${short(Math.max(0, Number(p.common_amount)))}`}
             {isReleased(p) && ` · ${hm(p.released_at)} 반납 ${short(p.released_amount || 0)}`}
@@ -265,7 +267,7 @@ function PoolDetail({ ctx, pool, onClose, onAddChild }) {
       <dl className="kv">
         <dt>한도번호</dt><dd>{pool.id}</dd>
         <dt>기간</dt><dd>{periodText(pool)}</dd>
-        <dt>배정</dt><dd>{won(pool.amount)}</dd>
+        <dt>배정</dt><dd>{won(pool.amount)}{pool.initial_amount != null && Number(pool.initial_amount) !== Number(pool.amount) && <div className="muted tiny">처음 {won(pool.initial_amount)} · {dateTimeSec(pool.adjusted_at)} 조정</div>}</dd>
         <dt>사용</dt><dd>{won(pool.used_amount)}</dd>
         <dt>잔여</dt><dd><strong>{won(pool.remaining_amount)}</strong></dd>
         {pool.common_amount != null && <><dt>공용 몫</dt><dd>{won(Math.max(0, Number(pool.common_amount)))}</dd></>}

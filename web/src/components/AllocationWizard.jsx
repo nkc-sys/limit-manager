@@ -3,8 +3,9 @@ import { supabase, errText } from '../lib/supabase';
 import { short, won } from '../lib/money';
 import { Modal, Field, MoneyInput, Segmented, ErrorBox, SaveButton } from './ui';
 import { isNewbie } from '../lib/pools';
+import DateInput from './DateInput';
 
-// 한도 등록: 기준 월 · 대출종류 · 기간유형 · 기간별 금액 · 풀유형 · 신입 비율 · 1인 최대한도
+// 한도 등록: 시작일·종료일 · 대출종류 · 기간유형 · 기간별 금액 · 풀유형 · 신입 비율 · 1인 최대한도
 const PERIOD_TYPES = ['1개월', '1주', '2주', '3주', '4주'];
 const POOL_TYPES = {
   법인풀: '경력 몫은 경력 상담사 전체가 선착순으로 함께 씁니다.',
@@ -18,64 +19,79 @@ function iso(d) { return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pa
 const DAY = 86400000;
 const toD = (v) => new Date(`${v}T00:00:00Z`);
 const addD = (v, n) => iso(new Date(toD(v).getTime() + n * DAY));
-const monthEnd = (month) => { const d = toD(month); return iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); };
-// 기준 월 안의 첫 월요일
-export function firstMonday(month) { const d = toD(month); return addD(month, (8 - d.getUTCDay()) % 7); }
+const dow = (v) => toD(v).getUTCDay();                  // 0=일 1=월
+const monthEnd = (v) => { const d = toD(v); return iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); };
+const ym = (v) => `${Number(v.slice(0, 4))}년 ${Number(v.slice(5, 7))}월`;
 
-// 1개월 = 1일~말일 / N주 = 시작 월요일부터 월~일 × N주 단위로 이어서 반복 (달 경계에서 자르지 않음)
-export function makePeriods(month, type, startMon, count) {
-  if (type === '1개월') return [{ start: month, end: monthEnd(month) }];
-  const n = Number(type[0]);
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    const s = addD(startMon, i * 7 * n);
-    out.push({ start: s, end: addD(s, 7 * n - 1) });
+// 주차: 그 주(월~일)의 목요일이 속한 달의 몇째 주 — 날이 더 많은 달로 셈
+export function weekOf(mon) {
+  const thu = addD(mon, 3);
+  return { y: Number(thu.slice(0, 4)), m: Number(thu.slice(5, 7)), w: Math.floor((Number(thu.slice(8, 10)) - 1) / 7) + 1 };
+}
+// 기간 제목: 2026년 12월 1주차~2주차 / 2026년 12월 5주차~2027년 1월 1주차 / 2027년 1월 / 2027년 1월~2월
+export function rangeTitle(start, end, weekly) {
+  if (!weekly) {
+    const a = ym(start); const b = ym(end);
+    if (a === b) return a;
+    return start.slice(0, 4) === end.slice(0, 4) ? `${a}~${Number(end.slice(5, 7))}월` : `${a}~${b}`;
   }
-  return out;
+  const s = weekOf(start); const e = weekOf(addD(end, -6));
+  if (s.y === e.y && s.m === e.m) return s.w === e.w ? `${s.y}년 ${s.m}월 ${s.w}주차` : `${s.y}년 ${s.m}월 ${s.w}주차~${e.w}주차`;
+  return s.y === e.y ? `${s.y}년 ${s.m}월 ${s.w}주차~${e.m}월 ${e.w}주차` : `${s.y}년 ${s.m}월 ${s.w}주차~${e.y}년 ${e.m}월 ${e.w}주차`;
 }
-// 시작 월요일이 기준 월 안에 있는 기간 수 (기본값)
-function defaultCount(month, type, startMon) {
-  const n = Number(type[0]) || 1; const last = monthEnd(month);
-  let c = 0; while (addD(startMon, c * 7 * n) <= last) c++;
-  return Math.max(c, 1);
+
+// 시작일~종료일을 기간유형대로 나눔. 1개월 = 달마다, N주 = 월~일 N주씩 (마지막 기간은 남은 주만큼 짧을 수 있음)
+export function makePeriods(start, end, type) {
+  const out = [];
+  if (!start || !end || end < start) return out;
+  if (type === '1개월') {
+    for (let s = start; s <= end; s = addD(monthEnd(s), 1)) out.push({ start: s, end: monthEnd(s) });
+  } else {
+    const n = Number(type[0]);
+    for (let s = start; s <= end; s = addD(s, 7 * n)) {
+      const e = addD(s, 7 * n - 1);
+      out.push({ start: s, end: e < end ? e : end });
+    }
+  }
+  return out.map((p) => ({ ...p, label: rangeTitle(p.start, p.end, type !== '1개월') }));
 }
-// 앞 회차가 일요일에 끝났으면 그다음 월요일부터 이어서, 아니면 기준 월의 첫 월요일
-function defaultStart(month, pools) {
-  const last = monthEnd(month);
-  const ends = (pools || []).filter((p) => p.round_id && p.level === '법인' && !p.closed_at)
-    .map((p) => addD(p.end_date, 1))
-    .filter((d) => d >= addD(month, -6) && d <= last && toD(d).getUTCDay() === 1)
-    .sort();
-  return ends.length ? ends[ends.length - 1] : firstMonday(month);
-  // 1일이 월요일이 아니면 ◀로 1일이 든 주의 월요일부터 시작할 수도 있음
+
+// 앞 회차가 끝난 다음 날부터 이어서 (없으면 다음 주 월요일 / 다음 달 1일)
+function defaultStart(pools, weekly) {
+  const ends = (pools || []).filter((p) => p.round_id && p.level === '법인' && !p.closed_at).map((p) => addD(p.end_date, 1)).sort();
+  const t = iso(new Date());
+  const last = ends[ends.length - 1];
+  if (last && last >= t && (weekly ? dow(last) === 1 : last.slice(8) === '01')) return last;
+  if (weekly) return addD(t, ((8 - dow(t)) % 7) || 7);
+  return addD(monthEnd(t), 1);
 }
 
 export default function AllocationWizard({ ctx, onClose }) {
-  const now = new Date();
-  const nextM = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 1));
-  const [year, setYear] = useState(nextM.getUTCFullYear());
-  const [mon, setMon] = useState(nextM.getUTCMonth() + 1);
-  const month = `${year}-${pad(mon)}-01`;
-  const [name, setName] = useState('');
   const [loanMode, setLoanMode] = useState('구분');
   const [periodType, setPeriodType] = useState('1개월');
+  const weekly = periodType !== '1개월';
+  const [startDate, setStartDate] = useState(() => defaultStart(ctx.pools, false));
+  const [endDate, setEndDate] = useState(() => monthEnd(defaultStart(ctx.pools, false)));
   const [poolType, setPoolType] = useState('팀풀');
   const [newbiePct, setNewbiePct] = useState('10');
   const [amounts, setAmounts] = useState({});           // { '0-담보': 원, ... }
   const [caps, setCaps] = useState({});                 // { '경력-담보': 원, ... }
   const [err, setErr] = useState('');
 
-  const weekly = periodType !== '1개월';
-  const [startOv, setStartOv] = useState(null);         // 사용자가 바꾼 시작 월요일
-  const [countOv, setCountOv] = useState(null);
-  const startMon = startOv && startOv >= addD(month, -6) && startOv <= monthEnd(month) ? startOv : defaultStart(month, ctx.pools);
-  const count = countOv || defaultCount(month, periodType, startMon);
-  const periods = useMemo(() => makePeriods(month, periodType, startMon, count), [month, periodType, startMon, count]);
-  const moveStart = (w) => {
-    const v = addD(startMon, w * 7);
-    if (v < addD(month, -6) || v > monthEnd(month)) return;
-    setStartOv(v); setCountOv(null);
+  // 기간유형이 바뀌면 시작·종료일을 그 유형에 맞는 날로 다시 잡음
+  const changeType = (v) => {
+    const w = v !== '1개월';
+    const s = defaultStart(ctx.pools, w);
+    setPeriodType(v); setAmounts({}); setStartDate(s);
+    setEndDate(w ? addD(s, 7 * Number(v[0]) * (v === '1주' ? 4 : v === '2주' ? 2 : 1) - 1) : monthEnd(s));
   };
+  const okStart = (d) => (weekly ? dow(d) === 1 : d.slice(8) === '01');
+  const okEnd = (d) => (weekly ? dow(d) === 0 : d === monthEnd(d));
+  const periods = useMemo(() => (startDate && endDate && okStart(startDate) && okEnd(endDate) ? makePeriods(startDate, endDate, periodType) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [startDate, endDate, periodType]);
+  const title = periods.length ? rangeTitle(startDate, endDate, weekly) : '';
+  const shortLast = weekly && periods.length > 1 && periods[periods.length - 1].end !== addD(periods[periods.length - 1].start, 7 * Number(periodType[0]) - 1);
   const types = loanMode === '구분' ? ['담보', '전세'] : ['통합'];
   const capTypes = loanMode === '구분' ? ['담보', '전세', '통합'] : ['통합'];
   const amt = (i, t) => amounts[`${i}-${t}`] || null;
@@ -94,6 +110,7 @@ export default function AllocationWizard({ ctx, onClose }) {
 
   const save = async () => {
     setErr('');
+    if (!periods.length) { setErr(weekly ? '시작일은 월요일, 종료일은 일요일로 골라 주세요.' : '시작일은 1일, 종료일은 말일로 골라 주세요.'); return false; }
     if (!total) { setErr('기간별 금액을 하나 이상 입력해 주세요.'); return false; }
     const capJson = {};
     ['경력', '신입'].forEach((k) => {
@@ -103,10 +120,11 @@ export default function AllocationWizard({ ctx, onClose }) {
       });
     });
     const payload = {
-      name: name.trim() || `${year}년 ${mon}월`, month, period_type: periodType, pool_type: poolType,
+      name: title, month: weekly ? `${weekOf(startDate).y}-${pad(weekOf(startDate).m)}-01` : startDate,
+      period_type: periodType, pool_type: poolType,
       loan_mode: loanMode, newbie_pct: pct, caps: capJson,
       periods: periods.map((p, i) => ({
-        ...p, amounts: Object.fromEntries(types.map((t) => [t, String(amt(i, t) || 0)])),
+        start: p.start, end: p.end, label: p.label, amounts: Object.fromEntries(types.map((t) => [t, String(amt(i, t) || 0)])),
       })),
     };
     const { error } = await supabase.rpc('create_allocation_round', { p: payload });
@@ -115,49 +133,31 @@ export default function AllocationWizard({ ctx, onClose }) {
     return true;
   };
 
-  const years = [now.getFullYear(), now.getFullYear() + 1];
   return (
     <Modal title="한도 등록" onClose={onClose}
            footer={<><button className="btn" onClick={onClose}>닫기</button>
-             <SaveButton label="배정 만들기" doneLabel="✓ 배정 완료" onSave={save} onDone={onClose} /></>}>
-      <div className="grid2">
-        <Field label="기준 월">
-          <div className="row-gap">
-            <select value={year} onChange={(e) => { setYear(Number(e.target.value)); setStartOv(null); setCountOv(null); }}>{years.map((y) => <option key={y} value={y}>{y}년</option>)}</select>
-            <select value={mon} onChange={(e) => { setMon(Number(e.target.value)); setStartOv(null); setCountOv(null); }}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}월</option>)}</select>
-          </div>
-        </Field>
-        <Field label="이름"><input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${year}년 ${mon}월`} /></Field>
-      </div>
-
+             <SaveButton label="등록하기" doneLabel="✓ 등록 완료" onSave={save} onDone={onClose} /></>}>
       <Field label="은행 한도 구분"><Segmented options={[{ value: '구분', label: '담보·전세 따로' }, { value: '통합', label: '통합' }]} value={loanMode} onChange={setLoanMode} /></Field>
-      <Field label="기간유형"><Segmented options={PERIOD_TYPES} value={periodType} onChange={(v) => { setPeriodType(v); setCountOv(null); setAmounts({}); }} /></Field>
-      {weekly && (
-        <div className="grid2">
-          <Field label="시작 주 (월요일)">
-            <div className="row-gap">
-              <button type="button" className="btn" onClick={() => moveStart(-1)}>◀</button>
-              <strong style={{ flex: 1, textAlign: 'center' }}>{startMon.slice(5).replace('-', '/')}(월)</strong>
-              <button type="button" className="btn" onClick={() => moveStart(1)}>▶</button>
-            </div>
-          </Field>
-          <Field label="기간 수">
-            <div className="row-gap">
-              <button type="button" className="btn" onClick={() => setCountOv(Math.max(1, count - 1))}>−</button>
-              <strong style={{ flex: 1, textAlign: 'center' }}>{count}개</strong>
-              <button type="button" className="btn" onClick={() => setCountOv(Math.min(10, count + 1))}>+</button>
-            </div>
-          </Field>
-        </div>
-      )}
+      <Field label="기간유형"><Segmented options={PERIOD_TYPES} value={periodType} onChange={changeType} /></Field>
+      <div className="grid2">
+        <Field label={weekly ? '시작일 (월요일)' : '시작일 (1일)'}>
+          <DateInput value={startDate} onChange={(v) => { setStartDate(v); if (endDate < v) setEndDate(weekly ? addD(v, 7 * Number(periodType[0]) - 1) : monthEnd(v)); }}
+                     holidays={ctx.holidays} allow={okStart} title="한도 시작일" />
+        </Field>
+        <Field label={weekly ? '종료일 (일요일)' : '종료일 (말일)'}>
+          <DateInput value={endDate} onChange={setEndDate} min={startDate} holidays={ctx.holidays} allow={okEnd} title="한도 종료일" openAt={startDate} />
+        </Field>
+      </div>
+      {title && <div className="window-box"><span>제목 <strong>{title}</strong> · {periods.length}개 기간</span></div>}
+      {shortLast && <div className="muted tiny">마지막 기간은 남은 {Math.round((toD(periods[periods.length - 1].end) - toD(periods[periods.length - 1].start)) / DAY / 7 + 1 / 7)}주만큼 짧게 만들어집니다.</div>}
 
       <h4 className="sub-title">기간별 법인 한도</h4>
       <div className="muted tiny">{weekly
-        ? `월요일~일요일 ${periodType} 단위로 달과 상관없이 이어집니다. 앞 회차가 일요일에 끝났으면 다음 월요일부터 자동으로 이어 붙입니다.`
-        : '1일부터 말일까지 한 기간입니다.'}</div>
+        ? `월요일~일요일 ${periodType} 단위로 달과 상관없이 이어집니다. 시작일은 앞 등록이 끝난 다음 날로 자동으로 잡힙니다.`
+        : '달마다 1일부터 말일까지 한 기간입니다.'}</div>
       {periods.map((p, i) => (
         <div key={p.start} className="period-box">
-          <div className="plan-title">{periods.length > 1 ? `${i + 1}기간 · ` : ''}{p.start.slice(5).replace('-', '/')}{weekly ? '(월)' : ''} ~ {p.end.slice(5).replace('-', '/')}{weekly ? '(일)' : ''}</div>
+          <div className="plan-title">{p.label} · {p.start.slice(5).replace('-', '/')}{weekly ? '(월)' : ''} ~ {p.end.slice(5).replace('-', '/')}{weekly ? '(일)' : ''}</div>
           {types.map((t) => (
             <MoneyInput key={t} label={`${t} 한도`} value={amt(i, t)}
                         onChange={(v) => setAmounts({ ...amounts, [`${i}-${t}`]: v })} />
@@ -202,7 +202,7 @@ export default function AllocationWizard({ ctx, onClose }) {
             const rest = a - nb;
             return (
               <span key={`${i}-${t}`} className="tiny" style={{ display: 'block' }}>
-                {periods.length > 1 ? `${i + 1}기간 ` : ''}{t} {short(a)} → 신입 {nb ? `${short(nb)}(${c.nb}명)` : '없음'} · 경력 {short(rest)}({c.car}명)
+                {p.label} {t} {short(a)} → 신입 {nb ? `${short(nb)}(${c.nb}명)` : '없음'} · 경력 {short(rest)}({c.car}명)
                 {poolType === '팀풀' && ` → 팀 ${c.teams.length}개 (1인당 약 ${short(floor10k(rest / Math.max(c.car, 1)))})`}
                 {poolType === '개인풀' && ` → 1인 ${short(floor10k(rest / Math.max(c.car, 1)))}`}
               </span>
